@@ -5,8 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Lucid Reader</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <style>
   :root{
     --bg:#f3ece0; --paper:#fbf7ef; --ink:#2c2620; --soft:#75695b; --faint:#a99d8c;
@@ -49,7 +47,7 @@
 
   .shelf{display:grid; grid-template-columns:repeat(auto-fill, minmax(150px,1fr)); gap:18px;}
   .card{position:relative; cursor:pointer; border-radius:16px; overflow:hidden; background:var(--paper); box-shadow:var(--shadow-sm); border:1px solid var(--line-2); transition:transform .14s, box-shadow .14s;}
-  .card:hover{transform:translateY(-3px); box-shadow:var(--shadow);}
+  @media (hover:hover){ .card:hover{transform:translateY(-3px); box-shadow:var(--shadow);} }
   .cover{aspect-ratio:3/4; padding:16px 15px; display:flex; flex-direction:column; justify-content:space-between; position:relative;}
   .cover .fmt{align-self:flex-start; font-family:var(--sans); font-size:9.5px; font-weight:700; letter-spacing:.14em; color:rgba(255,255,255,.92); background:rgba(255,255,255,.18); padding:3px 7px; border-radius:6px;}
   .cover .ctitle{font-family:var(--serif); font-weight:600; font-size:17px; line-height:1.22; color:#fff; text-shadow:0 1px 10px rgba(0,0,0,.28); display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden;}
@@ -61,7 +59,9 @@
   .pbar{height:4px; background:var(--mark); border-radius:3px; margin-top:9px; overflow:hidden;}
   .pbar i{display:block; height:100%; background:var(--accent); border-radius:3px;}
   .del{position:absolute; top:8px; right:8px; width:30px; height:30px; border-radius:9px; background:rgba(0,0,0,.32); color:#fff; font-size:15px; display:none; align-items:center; justify-content:center; z-index:2; backdrop-filter:blur(4px);}
-  .card:hover .del{display:inline-flex;}
+  /* a hover rule that reveals something makes iPad Safari swallow the first tap, so touch screens just show the button */
+  @media (hover:hover){ .card:hover .del{display:inline-flex;} }
+  @media (hover:none){ .del{display:inline-flex;} }
 
   .empty{text-align:center; padding:60px 20px;}
   .empty .glyph{width:84px;height:84px;border-radius:24px;margin:0 auto 22px; background:linear-gradient(150deg,var(--accent),var(--accent-deep)); display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow);position:relative;}
@@ -83,13 +83,28 @@
   .bk img{max-width:100% !important; height:auto !important; display:block; margin:0 auto; border-radius:6px;}
   :root[data-theme="night"] .bk img{filter:brightness(.88);}
   .bk a{color:inherit; text-decoration:none;}
-  .bk sup{line-height:0; font-size:.62em; vertical-align:super;}
+  .bk sup{line-height:0 !important; font-size:.66em; vertical-align:super !important;}
+  /* pieces of one block that was split so it can flow across pages */
+  .bk [data-lr-part="mid"], .bk [data-lr-part="last"], .bk [data-lr-cont]{margin-top:0 !important; padding-top:0 !important; border-top-width:0 !important; border-top-left-radius:0 !important; border-top-right-radius:0 !important;}
+  .bk [data-lr-part="mid"], .bk [data-lr-part="first"]{margin-bottom:0 !important; padding-bottom:0 !important; border-bottom-width:0 !important; border-bottom-left-radius:0 !important; border-bottom-right-radius:0 !important;}
+  .bk [data-lr-cont]{text-indent:0 !important;}
+  .bk li[data-lr-cont]{list-style:none !important;}
+  .bk table[data-lr-part]{table-layout:fixed !important; width:100% !important;}
+  /* keep each piece's inner margins inside it, so a shaded sidebar stays one unbroken panel */
+  .bk [data-lr-part]:not(table):not(tbody):not(thead):not(tfoot):not(tr){display:flow-root;}
   .bk hr{border:0; height:1px; background:var(--line); width:38%; margin:1em auto; opacity:.7;}
   .lr-cover{display:flex; align-items:center; justify-content:center;}
   .lr-cover img{max-width:100%; height:auto; border-radius:10px; box-shadow:var(--shadow);}
 
   /* ---- glossed word: a dotted underline costs no layout space at all ---- */
-  .gl{border-bottom:1px dotted var(--accent); cursor:pointer;}
+  .gl{border-bottom:1px dotted var(--accent);}
+  /* Preferred way to mark a glossed word: a painted highlight. It adds no element, so the text is
+     laid out exactly as it was measured. (Wrapping a word in a span can nudge its width by a
+     fraction of a pixel, enough to push a full page one line over.) */
+  ::highlight(gl){text-decoration:underline dotted #1f6f6b; text-decoration-thickness:1px; text-underline-offset:3px;}
+  :root[data-theme="sepia"] ::highlight(gl){text-decoration:underline dotted #9a6a2f;}
+  :root[data-theme="night"] ::highlight(gl){text-decoration:underline dotted #8fb6ff;}
+  @media (prefers-color-scheme: dark){ :root:not([data-theme]) ::highlight(gl){text-decoration:underline dotted #8fb6ff;} }
 
   /* ---- footer glossary strip: outside the text flow, fixed reserved height ---- */
   #pagefoot{position:fixed; left:0; right:0; bottom:calc(58px + env(safe-area-inset-bottom));
@@ -99,7 +114,7 @@
     max-height:88px; overflow:hidden; z-index:20; -webkit-user-select:none; user-select:none;}
   #pagefoot.empty{display:none;}
   #pagefoot b{color:var(--ink); font-weight:600;}
-  #pagefoot .sep{opacity:.45; padding:0 .45em;}
+  #pagefoot .sep{opacity:.45; padding:0 .45em; background:none; margin:0; width:auto; height:auto;}
   body.drawing #reader{user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;}
   body.drawing #reader *{-webkit-touch-callout:none;}
   *{-webkit-tap-highlight-color:transparent;}
@@ -149,8 +164,8 @@
   #jump-go{height:38px; padding:0 16px; border-radius:11px; background:var(--accent); color:#fff; font-family:var(--sans); font-size:14px; font-weight:600;}
   #jump-go:active{transform:scale(.96);}
 
-  #drawbar{position:fixed; left:50%; transform:translateX(-50%) translateY(160%); bottom:calc(14px + env(safe-area-inset-bottom)); z-index:64; display:flex; align-items:center; gap:6px; padding:8px; background:var(--paper); border:1px solid var(--line); border-radius:16px; box-shadow:var(--shadow); transition:transform .24s cubic-bezier(.2,.8,.2,1); flex-wrap:wrap; justify-content:center; max-width:94vw;}
-  #drawbar.show{transform:translateX(-50%) translateY(0);}
+  #drawbar{position:fixed; left:50%; transform:translateX(-50%) translateY(160%); bottom:calc(14px + env(safe-area-inset-bottom)); z-index:64; display:flex; align-items:center; gap:6px; padding:8px; background:var(--paper); border:1px solid var(--line); border-radius:16px; box-shadow:none; visibility:hidden; transition:transform .24s cubic-bezier(.2,.8,.2,1), visibility 0s .24s; flex-wrap:wrap; justify-content:center; max-width:94vw;}
+  #drawbar.show{transform:translateX(-50%) translateY(0); box-shadow:var(--shadow); visibility:visible; transition:transform .24s cubic-bezier(.2,.8,.2,1), visibility 0s 0s;}
   .tbtn{width:40px; height:36px; border-radius:10px; font-size:16px; color:var(--ink); display:inline-flex; align-items:center; justify-content:center;}
   .tbtn.active{background:var(--accent); color:#fff;}
   .swatch{width:25px; height:25px; border-radius:50%; margin:0 2px; box-shadow:inset 0 0 0 1px rgba(130,130,130,.5);}
@@ -189,8 +204,9 @@
   .testresult.err{display:block; background:rgba(192,57,43,.12); color:#b5382b;}
   :root[data-theme="night"] .testresult.err{color:#ff9b8f; background:rgba(255,120,100,.14);}
   #scrim{position:fixed; inset:0; background:rgba(20,14,4,.34); z-index:70; display:none;}
-  .sheet{position:fixed; z-index:80; left:50%; bottom:0; transform:translateX(-50%) translateY(100%); width:min(640px,100%); max-height:82vh; overflow:hidden; display:flex; flex-direction:column; background:var(--paper); border-radius:24px 24px 0 0; box-shadow:0 -12px 50px rgba(0,0,0,.34); transition:transform .27s cubic-bezier(.2,.8,.2,1); padding-bottom:env(safe-area-inset-bottom);}
-  .sheet.open{transform:translateX(-50%) translateY(0);}
+  .sheet{position:fixed; z-index:80; left:50%; bottom:0; transform:translateX(-50%) translateY(100%); width:min(640px,100%); max-height:82vh; overflow:hidden; display:flex; flex-direction:column; background:var(--paper); border-radius:24px 24px 0 0; box-shadow:none; visibility:hidden; transition:transform .27s cubic-bezier(.2,.8,.2,1), visibility 0s .27s; padding-bottom:env(safe-area-inset-bottom);}
+  /* the shadow and the panel itself only exist while open: a closed sheet used to leak its shadow over the bottom bar */
+  .sheet.open{transform:translateX(-50%) translateY(0); box-shadow:0 -12px 50px rgba(0,0,0,.34); visibility:visible; transition:transform .27s cubic-bezier(.2,.8,.2,1), visibility 0s 0s;}
   .grip{width:42px;height:5px;border-radius:3px;background:var(--line);margin:11px auto 4px;}
   .sheet-head{display:flex; align-items:center; padding:6px 22px 13px; border-bottom:1px solid var(--line);}
   .sheet-head h3{margin:0; font-family:var(--sans); font-size:13px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:var(--accent);}
@@ -363,7 +379,24 @@
 
 <script>
 "use strict";
-if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+/* JSZip and pdf.js are fetched only when a raw EPUB or PDF is added, so the app itself starts
+   with no outside requests (it still opens when only its own address is reachable). */
+const LIBS = {
+  zip:{ url:"https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js", sri:"sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG", ok:()=>!!window.JSZip },
+  pdf:{ url:"https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js", sri:"sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e", ok:()=>!!window.pdfjsLib }
+};
+const libWait = {};
+function needScript(name){
+  const lib=LIBS[name]; if (lib.ok()) return Promise.resolve();
+  if (libWait[name]) return libWait[name];
+  libWait[name]=new Promise((res,rej)=>{
+    const sc=document.createElement("script"); sc.src=lib.url; sc.integrity=lib.sri; sc.crossOrigin="anonymous";
+    sc.onload=()=>{ if (lib.ok()) res(); else { libWait[name]=null; rej(new Error("load")); } };
+    sc.onerror=()=>{ libWait[name]=null; sc.remove(); rej(new Error("load")); };
+    document.head.appendChild(sc);
+  });
+  return libWait[name];
+}
 const $ = (id) => document.getElementById(id);
 
 const store = {
@@ -378,15 +411,16 @@ const KEY_API = "lucid:key", KEY_PREFS = "lucid:prefs", KEY_AI = "lucid:ai";
 
 /* ---- book texts live in IndexedDB: localStorage caps at about 5MB, which a few books exceed ---- */
 const TEXTDB = (function(){
-  const DB="lucid-reader", TSTORE="texts", ISTORE="images", VER=2; let dbp=null;
+  const DB="lucid-reader", TSTORE="texts", ISTORE="images", KSTORE="kv", VER=3; let dbp=null;
   function open(){
     if (dbp) return dbp;
     dbp = new Promise((res,rej)=>{
       let req; try { req=indexedDB.open(DB,VER); } catch(e){ rej(e); return; }
       req.onupgradeneeded=()=>{ const db=req.result;
         if(!db.objectStoreNames.contains(TSTORE)) db.createObjectStore(TSTORE);
-        if(!db.objectStoreNames.contains(ISTORE)) db.createObjectStore(ISTORE); };
-      req.onsuccess=()=>res(req.result);
+        if(!db.objectStoreNames.contains(ISTORE)) db.createObjectStore(ISTORE);
+        if(!db.objectStoreNames.contains(KSTORE)) db.createObjectStore(KSTORE); };
+      req.onsuccess=()=>{ const db=req.result; db.onversionchange=()=>{ try{ db.close(); }catch(e){} dbp=null; }; res(db); };
       req.onerror=()=>rej(req.error);
       req.onblocked=()=>rej(new Error("blocked"));
     });
@@ -410,7 +444,12 @@ const TEXTDB = (function(){
     getImgs(bookId){ return tx(ISTORE,"readonly", s=>s.get(bookId)).then(v=>v||null).catch(()=>null); },
     setImgs(bookId,map){ return tx(ISTORE,"readwrite", s=>s.put(map,bookId)).then(()=>true).catch(()=>false); },
     delImgs(bookId){ return tx(ISTORE,"readwrite", s=>s.delete(bookId)).catch(()=>{}); },
-    imgKeys(){ return tx(ISTORE,"readonly", s=>s.getAllKeys()).then(k=>k||[]).catch(()=>[]); }
+    imgKeys(){ return tx(ISTORE,"readonly", s=>s.getAllKeys()).then(k=>k||[]).catch(()=>[]); },
+    /* small key/value store: "state:<book>" (place, notes, ink, words) and "pg:<book>" (page cache) */
+    kvGet(k){ return tx(KSTORE,"readonly", s=>s.get(k)).then(v=>v==null?null:v).catch(()=>null); },
+    kvSet(k,v){ return tx(KSTORE,"readwrite", s=>s.put(v,k)).then(()=>true).catch(()=>false); },
+    kvDel(k){ return tx(KSTORE,"readwrite", s=>s.delete(k)).catch(()=>{}); },
+    kvKeys(){ return tx(KSTORE,"readonly", s=>s.getAllKeys()).then(k=>k||[]).catch(()=>[]); }
   };
 })();
 const TPFX = "lucid:text:";
@@ -436,6 +475,31 @@ async function migrateTexts(){
     if (await TEXTDB.set(k.slice(TPFX.length), v)){ store.del(k); n++; }
   }
   return n;
+}
+/* Per-book state (reading place, note pages, pencil ink, word list) lives in IndexedDB too.
+   Pencil ink grows quickly and localStorage stops at about 5MB, after which saves fail silently. */
+const SPFX = "lucid:state:", PPFX = "lucid:pg:";
+async function loadState(id){
+  let v=null;
+  if (TEXTDB.ok()) v=await TEXTDB.kvGet("state:"+id);
+  const ls=store.getJSON(SPFX+id, null);          /* a last-moment copy, or a save from before the move */
+  if (ls && (v==null || (ls.ts||0)>(v.ts||0))) v=ls;
+  return v;
+}
+/* urgent=true is used while the app is being put away: a database write started at that moment can
+   be cut off, so a copy goes to localStorage first (it is immediate) and is cleared once the
+   database has the same or newer data. */
+async function storeState(id, obj, urgent){
+  obj.ts=Date.now();
+  if (urgent) store.setJSON(SPFX+id, obj);
+  if (TEXTDB.ok() && await TEXTDB.kvSet("state:"+id, obj)){
+    const ls=store.getJSON(SPFX+id, null); if (!ls || !((ls.ts||0)>obj.ts)) store.del(SPFX+id);
+    return true; }
+  return urgent ? store.get(SPFX+id)!=null : store.setJSON(SPFX+id, obj);
+}
+async function dropState(id){
+  if (TEXTDB.ok()){ await TEXTDB.kvDel("state:"+id); await TEXTDB.kvDel("pg:"+id); }
+  store.del(SPFX+id); store.del(PPFX+id);
 }
 function hashId(s){ let h=5381; for(let i=0;i<s.length;i++){ h=(((h<<5)+h) ^ s.charCodeAt(i)) >>> 0; } return "b"+h.toString(36); }
 
@@ -547,7 +611,7 @@ async function callOpenAIish(provider, system, messages, opts, key){
   const data=await res.json(); const c=data.choices&&data.choices[0]; return (c&&c.message&&c.message.content||"").trim();
 }
 async function callAnthropicP(system, messages, opts, key){
-  const model = aiModel("anthropic") || "claude-sonnet-5";
+  const model = aiModel("anthropic") || "claude-sonnet-5-5";
   const msgs = messages.map(m=>({ role:m.role==="assistant"?"assistant":"user", content:m.text }));
   const body = { model, max_tokens:opts.maxTokens||1024, system, messages:msgs };
   let res; try { res=await fetchRetry("https://api.anthropic.com/v1/messages",{ method:"POST",
@@ -568,8 +632,13 @@ function parseWords(txt){
 async function readFile(file){
   const n=(file.name||"").toLowerCase();
   if (n.endsWith(".txt")||file.type==="text/plain") return await file.text();
-  if (n.endsWith(".epub")||file.type==="application/epub+zip"){ if(!window.JSZip) throw new Error("EPUB reader did not load. Reload and try again."); return await readEpub(file); }
-  if (n.endsWith(".pdf")||file.type==="application/pdf"){ if(!window.pdfjsLib) throw new Error("PDF reader did not load. Reload and try again."); return await readPdf(file); }
+  if (n.endsWith(".epub")||file.type==="application/epub+zip"){
+    try { await needScript("zip"); } catch(e){ throw new Error("The EPUB reader could not be downloaded. Check the connection and try again. (Word packs never need it.)"); }
+    return await readEpub(file); }
+  if (n.endsWith(".pdf")||file.type==="application/pdf"){
+    try { await needScript("pdf"); } catch(e){ throw new Error("The PDF reader could not be downloaded. Check the connection and try again. (Word packs never need it.)"); }
+    pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    return await readPdf(file); }
   return await file.text();
 }
 async function readEpub(file){
@@ -603,7 +672,9 @@ function cleanText(t){ return t.replace(/\r\n?/g,"\n").replace(/\u00a0/g," ").re
    figures (whose height cannot be guessed from character counts) paginate correctly.
    The result is cached per book and layout, so the cost is paid once. */
 let pageLimit = 1700;
-function layoutSig(){ return [prefs.fs, prefs.ls, Math.round(window.innerWidth), Math.round(window.innerHeight)].join("x"); }
+const LAYOUT_VER = 2;          /* bump when pagination rules change, so cached pages are measured again */
+function layoutSig(){ return [LAYOUT_VER, prefs.fs, prefs.ls, Math.round(window.innerWidth), Math.round(window.innerHeight)].join("x"); }
+let lastLaySig = "";
 const FOOT_RESERVE = 112;      /* fixed band for the glossary strip, so page height is constant */
 function availHeight(){
   const r=$("reader"); if(!r) return 600;
@@ -612,13 +683,16 @@ function availHeight(){
   return Math.max(160, window.innerHeight - padT - padB - FOOT_RESERVE - 4);
 }
 /* Pages are measured against the real rendered layout, block by block, so a page never
-   scrolls. Text blocks longer than a page are split on word boundaries. */
+   scrolls. A block taller than a whole page is split on word boundaries and flows on. */
 function measurePages(doc, words){
   const reader=$("reader"); if(!reader) return [[{bi:0}]];
   const avail=availHeight();
   const host=document.createElement("div");
   host.className="page-inner";
-  host.style.cssText="position:absolute;left:-99999px;top:0;visibility:hidden;";
+  /* same column width as the real page: an absolutely placed box would otherwise always be 640 wide */
+  const rcs=getComputedStyle(reader);
+  const colW=Math.max(120, Math.min(640, reader.clientWidth-(parseFloat(rcs.paddingLeft)||0)-(parseFloat(rcs.paddingRight)||0)));
+  host.style.cssText="position:absolute;left:-99999px;top:0;visibility:hidden;width:"+colW+"px;";
   reader.appendChild(host);
   const wrap=document.createElement("div"); wrap.className="bk"; host.appendChild(wrap);
   const trunc=n=>{ while(wrap.children.length>n) wrap.removeChild(wrap.lastChild); };
@@ -637,7 +711,7 @@ function measurePages(doc, words){
       if (cur.length){
         /* keep-with-next: never leave a heading stranded at the foot of a page */
         let back=0;
-        while (cur.length-back>1 && isHeadingBlock(doc[cur[cur.length-1-back].bi])) back++;
+        while (cur.length-back>1 && cur[cur.length-1-back].s==null && isHeadingBlock(doc[cur[cur.length-1-back].bi])) back++;
         if (back){
           const rewind=cur[cur.length-back].bi;
           cur=cur.slice(0, cur.length-back);
@@ -649,30 +723,43 @@ function measurePages(doc, words){
       push(renderBlock(b, words, true));
       if (fitsNow()){ cur=[{bi}]; continue; }
       /* the block alone is taller than a page */
-      const flat = stripTags(b.t==null?"":b.t);
-      if (!flat.length){ cur=[{bi}]; continue; }        /* an oversized figure: CSS caps its height */
-      clear();
-      let consumed=0;
-      while (consumed < flat.length){
-        let lo=1, hi=flat.length-consumed, best=1;
+      const src=b.h||"", flat=stripTags(src);
+      /* an oversized figure, with or without its caption, stays whole: fitPage shrinks it when shown */
+      if (!flat.trim() || /<img\b/i.test(src)){ cur=[{bi}]; continue; }
+      let consumed=0, guard=0;
+      while (consumed<flat.length && guard++<5000){
+        clear(); push(sliceRich(src, consumed, flat.length));
+        if (fitsNow()){ cur=[{bi, s:consumed, e:flat.length}]; break; }   /* the tail starts a page and the next blocks follow it */
+        let lo=1, hi=flat.length-consumed, best=0;
         while (lo<=hi){ const mid=(lo+hi)>>1;
-          clear(); push(renderBlock({k:b.k, t:sliceRich(b.t, consumed, consumed+mid), ni:1}, words, true));
+          clear(); push(sliceRich(src, consumed, consumed+mid));
           if (fitsNow()){ best=mid; lo=mid+1; } else hi=mid-1; }
+        if (best<1) best=Math.min(flat.length-consumed, 300);   /* nothing fits (an unbreakable figure inside): move on, fitPage shrinks it */
         let cut=best;
-        if (consumed+cut < flat.length){
-          const sp=flat.lastIndexOf(" ", consumed+cut);
-          if (sp>consumed+1) cut=sp-consumed;
-        }
+        if (consumed+cut<flat.length) cut=wordCut(flat, consumed, cut);
         pages.push([{bi, s:consumed, e:consumed+cut}]);
-        consumed += cut;
-        while (flat.charAt(consumed)===" ") consumed++;
+        consumed+=cut;
+        while (consumed<flat.length && /\s/.test(flat.charAt(consumed))) consumed++;
       }
-      clear(); cur=[];
+      if (!cur.length) clear();
     }
-  } catch(e){}
+  } catch(e){
+    /* never drop the rest of the book: whatever was not placed gets a page of its own */
+    if (cur.length){ pages.push(cur); cur=[]; }
+    let last=-1; for (const pg of pages){ for (const it of pg){ if (it.bi>last) last=it.bi; } }
+    for (let k=last+1; k<doc.length; k++) pages.push([{bi:k}]);
+  }
   if (cur.length) pages.push(cur);
   host.remove();
   return pages.length?pages:[[{bi:0}]];
+}
+/* choose where a split falls: back up to the nearest space, and never inside an &entity; */
+function wordCut(flat, start, len){
+  const end=start+len;
+  for (let k=end; k>start && k>end-400; k--){ if (/\s/.test(flat.charAt(k))) return k-start; }
+  const amp=flat.lastIndexOf("&", end-1);
+  if (amp>start && end-amp<10){ const semi=flat.indexOf(";", amp); if (semi>=end && semi-amp<10) return amp-start; }
+  return len;
 }
 /* a stable offset for each page, used to keep ink attached across repagination */
 function pageOffset(doc, items, cum){
@@ -682,25 +769,32 @@ function pageOffset(doc, items, cum){
 }
 function cumOffsets(doc){
   const cum=new Array(doc.length); let n=0;
-  for (let i=0;i<doc.length;i++){ cum[i]=n; n += stripTags(doc[i].t==null?"":doc[i].t).length + 1; }
+  for (let i=0;i<doc.length;i++){ cum[i]=n; n += stripTags(doc[i].h||"").length + 1; }
   return cum;
 }
+let pgCache = null;            /* {id, sig, pages} for the open book, mirrored to IndexedDB */
 function paginateFitted(doc, words, bookId){
-  const sig=layoutSig();
-  if (bookId){
-    const c=store.getJSON("lucid:pg:"+bookId, null);
-    if (c && c.sig===sig && Array.isArray(c.pages) && c.pages.length) return c.pages;
-  }
+  const sig=layoutSig(); lastLaySig=sig;
+  if (bookId && pgCache && pgCache.id===bookId && pgCache.sig===sig && pgCache.n===doc.length && Array.isArray(pgCache.pages) && pgCache.pages.length) return pgCache.pages;
   const pages=measurePages(doc, words);
   const plausible = pages.length>1 || doc.length<=3;
   if (!plausible) return doc.map((b,i)=>[{bi:i}]);   /* measuring failed: one block per page */
-  if (bookId){ try { store.setJSON("lucid:pg:"+bookId, {sig, pages}); } catch(e){} }
+  if (bookId){ pgCache={id:bookId, sig, n:doc.length, pages}; if (TEXTDB.ok()) TEXTDB.kvSet("pg:"+bookId, pgCache); }
   return pages;
 }
-function nearestLeaf(leaves, off){
-  let best=null, bd=Infinity;
-  for (const l of leaves){ if(l.type!=="text") continue; const d=Math.abs((l.off||0)-off); if(d<bd){ bd=d; best=l; } }
+/* the page that contains a text offset (pages are in order, each starting at .off) */
+function leafAtOff(textLeaves, off){
+  let best=textLeaves[0]||null;
+  for (const l of textLeaves){ if ((l.off||0)<=off) best=l; else break; }
   return best;
+}
+/* text pages always stay in book order; each note page is slotted in after the page it was added on */
+function mergeLeaves(textLeaves, notes){
+  const by={};
+  notes.forEach(nl=>{ const a=leafAtOff(textLeaves, nl.afterOff||0); const k=a?a.id:""; (by[k]=by[k]||[]).push(nl); });
+  const out=[];
+  textLeaves.forEach(t=>{ out.push(t); (by[t.id]||[]).forEach(nl=>out.push(nl)); });
+  return out.length?out:textLeaves;
 }
 function buildBlocks(text, limit){ const lines=text.split("\n"), blocks=[]; let cur="";
   for (const line of lines){ if (cur.length && cur.length+line.length+1>limit){ blocks.push(cur); cur=""; } cur+=(cur?"\n":"")+line; }
@@ -725,7 +819,7 @@ function computeRanges(text, words){
     while ((idx=lower.indexOf(p,from))!==-1){
       const end=idx+p.length;
       const before = idx>0 ? text[idx-1] : " ", after = end<text.length ? text[end] : " ";
-      const boundary = !isWordChar(before) && !isWordChar(after);
+      const boundary = !isWordChar(before) && !isWordChar(after) && before!=="&";   /* "&" means the inside of an entity like &amp; */
       const overlap = claimed.some(c=> idx<c.end && end>c.start);
       if (boundary && !overlap){ claimed.push({start:idx,end,meaning:m}); break; }
       from=idx+1;
@@ -759,25 +853,48 @@ function markHtml(html, words, measure){
   }
   return parts.join("");
 }
+let _ent=null;
+function decodeEnt(s){ if (s.indexOf("&")===-1) return s; if(!_ent) _ent=document.createElement("textarea"); _ent.innerHTML=s; return _ent.value; }
+/* text here is a run of HTML between two tags: it is already escaped, so it goes back out untouched */
 function markGlosses(text, words){
   const ranges=computeRanges(text, words);
-  if (!ranges.length) return escapeHtml(text);
+  if (!ranges.length) return text;
   let html="", pos=0;
   for (const r of ranges){
-    html += escapeHtml(text.slice(pos, r.start));
+    html += text.slice(pos, r.start);
     const w=text.slice(r.start, r.end);
-    html += '<span class="gl">'+escapeHtml(w)+'</span>';
-    footHits.push({word:w, meaning:r.meaning});
+    html += '<span class="gl">'+w+'</span>';
+    footHits.push({word:decodeEnt(w), meaning:r.meaning});
     pos=r.end;
   }
-  return html + escapeHtml(text.slice(pos));
+  return html + text.slice(pos);
+}
+/* Where the browser can paint highlights (Safari 17.2 and later), glossed words are marked that way
+   and the page markup is left exactly as measured. Older browsers fall back to the spans above. */
+const HL_OK = (()=>{ try { return typeof CSS!=="undefined" && !!CSS.highlights && typeof Highlight==="function"; } catch(e){ return false; } })();
+function paintGlosses(root, words){
+  footHits=[];
+  if (!HL_OK) return;
+  const hl=new Highlight();
+  if (root && words && words.length){
+    const tw=document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let nd;
+    while ((nd=tw.nextNode())){
+      const text=nd.nodeValue; if (!text || !text.trim()) continue;
+      const pe=nd.parentElement; if (pe && pe.closest("h1,h2,h3,h4,h5,h6")) continue;
+      for (const r of computeRanges(text, words)){
+        const rg=new Range(); rg.setStart(nd, r.start); rg.setEnd(nd, r.end); hl.add(rg);
+        footHits.push({word:text.slice(r.start, r.end), meaning:r.meaning});
+      }
+    }
+  }
+  CSS.highlights.set("gl", hl);
 }
 function stripTags(s){ return (s||"").replace(/<[^>]+>/g,""); }
 /* stored payload is {css, blocks:[{h,br}]}; older formats still load */
 function parseStored(stored){
   if (typeof stored==="string" && stored.trimStart().charAt(0)==="{"){
     try { const o=JSON.parse(stored);
-      if (o && Array.isArray(o.blocks)) return {css:o.css||"", blocks:o.blocks}; } catch(e){}
+      if (o && Array.isArray(o.blocks)) return {css:o.css||"", blocks:explodeDoc(o.blocks.map(fixBlock))}; } catch(e){}
   }
   if (typeof stored==="string" && stored.trimStart().charAt(0)==="["){
     try { const arr=JSON.parse(stored);
@@ -786,6 +903,63 @@ function parseStored(stored){
   const esc=t=>t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
   return {css:"", blocks:String(stored||"").split(/\n{2,}/).map(t=>t.trim()).filter(Boolean)
             .map(t=>({h:"<p>"+esc(t)+"</p>"}))};
+}
+/* EPUB markup is XHTML: "<a id='x'/>" is complete there, but an HTML parser reads it as an
+   opening tag that swallows what follows. Close such tags properly once, on load. */
+const VOID_TAG = /^(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/i;
+function fixBlock(b){
+  const h=b&&b.h; if (typeof h!=="string" || h.indexOf("/>")===-1) return b;
+  const out=h.replace(/<([a-zA-Z][\w:-]*)((?:\s[^<>]*?)?)\s*\/>/g, (m,name,attrs)=> VOID_TAG.test(name) ? m : "<"+name+attrs+"></"+name+">");
+  return out===h ? b : Object.assign({}, b, {h:out});
+}
+/* A long sidebar, list or table arrives as one block. Break it into its children (each inside a
+   copy of its wrappers) so it can flow across pages like the surrounding text does. The result
+   depends only on the book, never on the screen, so page numbers and saved places stay stable. */
+const SPLIT_MIN = 600;
+const SPLIT_TAGS = /^(div|section|article|aside|blockquote|ul|ol|dl|table|tbody|thead|tfoot|main)$/;
+function explodeDoc(blocks){
+  const out=[];
+  for (const b of blocks){
+    const h=(b&&b.h)||"";
+    if (!/^\s*<(div|section|article|aside|blockquote|ul|ol|dl|table|main)\b/i.test(h) || stripTags(h).length<SPLIT_MIN){ out.push(b); continue; }
+    let parts=null; try { parts=explodeHtml(h); } catch(e){ parts=null; }
+    if (!parts || parts.length<2){ out.push(b); continue; }
+    parts.forEach((ph,i)=>out.push((i===0&&b.br)?{h:ph, br:b.br}:{h:ph}));
+  }
+  return out;
+}
+function explodeHtml(h){
+  const tpl=document.createElement("template"); tpl.innerHTML=h;
+  const kids=el=>[...el.childNodes].filter(nd=>nd.nodeType===1 || (nd.nodeType===3 && nd.textContent.trim()));
+  const roots=kids(tpl.content);
+  if (roots.length!==1 || roots[0].nodeType!==1) return null;
+  const canSplit=el=>{
+    const tag=el.tagName.toLowerCase();
+    if (!SPLIT_TAGS.test(tag)) return false;
+    if (tag==="table" && [...el.querySelectorAll("[rowspan]")].some(c=>(parseInt(c.getAttribute("rowspan"),10)||1)>1)) return false;
+    const k=kids(el);
+    if (!k.length || k.some(nd=>nd.nodeType!==1)) return false;
+    if ((el.textContent||"").length<SPLIT_MIN) return false;
+    return k.length>=2 || canSplit(k[0]);
+  };
+  const out=[];
+  const walk=(el, chain)=>{
+    if (canSplit(el)){ const k=kids(el); k.forEach((c,i)=>walk(c, chain.concat([{el, i, n:k.length}]))); return; }
+    let html=el.outerHTML;
+    for (let d=chain.length-1; d>=0; d--){
+      const c=chain[d], shell=c.el.cloneNode(false);
+      let top=true, bot=true;
+      for (let j=d; j<chain.length; j++){ if (chain[j].i!==0) top=false; if (chain[j].i!==chain[j].n-1) bot=false; }
+      if (!(top&&bot)) shell.setAttribute("data-lr-part", top?"first":bot?"last":"mid");
+      if (c.el.tagName==="OL"){ let before=0; for (let q=0;q<c.i;q++){ if (c.el.children[q].tagName==="LI") before++; }
+        shell.setAttribute("start", String((parseInt(c.el.getAttribute("start"),10)||1)+before)); }
+      const sh=shell.outerHTML, cut=sh.lastIndexOf("</");
+      html = cut>0 ? sh.slice(0,cut)+html+sh.slice(cut) : html;
+    }
+    out.push(html);
+  };
+  walk(roots[0], []);
+  return out;
 }
 function blockToHtml(b){
   if (b.h) return b.h;
@@ -804,29 +978,43 @@ function leafText(leaf){
   const doc=state.doc||[];
   return (leaf.items||[]).map(it=>{ const b=doc[it.bi]; if(!b) return "";
     const t=stripTags(b.h||"");
-    return (it.s!=null)? t.slice(it.s,it.e) : t; }).filter(Boolean).join("\n\n");
+    return decodeEnt((it.s!=null)? t.slice(it.s,it.e) : t); }).filter(Boolean).join("\n\n");
 }
+/* Cut characters s..e (counted in visible text) out of a block of HTML, keeping it valid:
+   tags open at the cut are reopened with their attributes and closed again at the end.
+   Content sitting exactly on a boundary belongs to the later piece, so nothing shows twice. */
 function sliceRich(t, s, e){
-  const plain=stripTags(t);
-  if (s<=0 && e>=plain.length) return t;
-  let out="", pi=0, i=0, open=[];
+  if (s<=0 && e>=stripTags(t).length) return t;
+  let out="", pi=0, i=0, started=false; const open=[];
+  const flush=()=>{ for (const o of open){ if (!o.em){ out+=o.tag; o.em=true; } } };
+  const begin=()=>{
+    if (started) return; started=true;
+    if (s>0){ let seen=false;      /* an element already partly shown on the previous page is a continuation */
+      for (let j=open.length-1;j>=0;j--){ if (open[j].txt) seen=true; if (seen) open[j].tag=open[j].tag.replace(/^<([a-zA-Z][\w:-]*)/, '<$1 data-lr-cont="1"'); } }
+  };
   while (i<t.length){
     if (t.charAt(i)==="<"){
-      const close=t.indexOf(">", i);
-      if (close===-1) break;
-      const tag=t.slice(i, close+1);
-      const name=(tag.match(/^<\/?(\w+)/)||[])[1];
-      if (pi>s && pi<=e) out+=tag;
-      if (tag.charAt(1)==="/") open.pop(); else if(name && !tag.endsWith("/>")) open.push(name);
-      i=close+1; continue;
+      const close=t.indexOf(">", i); if (close===-1) break;
+      const tag=t.slice(i, close+1); i=close+1;
+      const m=/^<(\/?)([a-zA-Z][\w:-]*)/.exec(tag); if (!m) continue;      /* comment or stray markup */
+      const name=m[2].toLowerCase();
+      if (m[1]){                                               /* closing tag */
+        let k=open.length-1; while (k>=0 && open[k].name!==name) k--;
+        if (k<0) continue;
+        if (started){ flush(); for (let j=open.length-1;j>=k;j--) out+="</"+open[j].name+">"; }
+        else if (k>0 && open.slice(k).some(o=>o.txt)) open[k-1].txt=true;
+        open.length=k;
+      } else if (VOID_TAG.test(name) || tag.charAt(tag.length-2)==="/"){   /* img, br, hr */
+        if (pi>=s && pi<e){ begin(); flush(); out+=tag; }
+      } else open.push({name, tag, em:false, txt:false});
+      continue;
     }
-    if (pi>=s && pi<e){
-      if (!out && open.length) out = open.map(n=>"<"+n+">").join("")+out;
-      out += t.charAt(i);
-    }
-    pi++; i++;
     if (pi>=e) break;
+    if (pi>=s){ begin(); flush(); out+=t.charAt(i); }
+    else if (open.length && !open[open.length-1].txt && t.charCodeAt(i)>32) open[open.length-1].txt=true;
+    pi++; i++;
   }
+  for (let j=open.length-1;j>=0;j--){ if (open[j].em) out+="</"+open[j].name+">"; }
   return out;
 }
 const FOOT_BUDGET = 250;
@@ -897,32 +1085,49 @@ function renderShelf(){
     shelf.appendChild(card);
   });
 }
-async function deleteBook(id){ await delText(id); if(TEXTDB.ok()) await TEXTDB.delImgs(id); store.del("lucid:state:"+id); store.del("lucid:pg:"+id); saveLib(loadLib().filter(b=>b.id!==id)); renderShelf(); }
+async function deleteBook(id){
+  if (state.id===id){ clearTimeout(saveTimer); saveTimer=null; state.id=null; }   /* a pending save must not bring it back */
+  if (pgCache && pgCache.id===id) pgCache=null;
+  await delText(id); if(TEXTDB.ok()) await TEXTDB.delImgs(id); await dropState(id);
+  saveLib(loadLib().filter(b=>b.id!==id)); renderShelf(); }
 
 /* ===== per-book persistence ===== */
-let saveTimer=null;
-function scheduleSave(){ clearTimeout(saveTimer); saveTimer=setTimeout(saveBookState,600); }
-function saveBookState(){
-  if (!state.id) return; const ink={};
+let saveTimer=null, saveWarned=false;
+function scheduleSave(){ clearTimeout(saveTimer); saveTimer=setTimeout(()=>{ saveTimer=null; saveBookState(); },600); }
+/* write straight away if a save is waiting: used when the app is hidden, closed, or a book is left */
+function flushSave(){ if (saveTimer){ clearTimeout(saveTimer); saveTimer=null; saveBookState(true); } }
+function saveBookState(urgent){
+  if (!state.id || !state.leaves.length) return; const ink={};
   for (const id in state.ink){ if (state.ink[id]&&state.ink[id].length) ink[id]=state.ink[id].map(s=>({t:s.tool,c:s.color,w:s.size,p:s.pts.map(pt=>[Math.round(pt.x),Math.round(pt.y),Math.round(pt.p*100)/100])})); }
   const offs={}; state.leaves.forEach(l=>{ if(l.type==="text") offs[l.id]=l.off||0; });
-  store.setJSON("lucid:state:"+state.id, { pos:state.idx,
+  /* the reading place is kept as a text offset, so it survives a change of text size or screen */
+  const curLeaf=state.leaves[state.idx]; let posOff=0, posNote=null;
+  if (curLeaf){ if (curLeaf.type==="text") posOff=curLeaf.off||0; else { posNote=curLeaf.id; posOff=curLeaf.afterOff||0; } }
+  storeState(state.id, { pos:state.idx, posOff, posNote,
     order:state.leaves.map(l=>l.type==="text"?{ty:"t",id:l.id,off:l.off||0}:{ty:"n",id:l.id,text:l.text,after:(l.afterOff||0)}),
-    offs, ink, dict:state.dict, processed:state.processed, procIndex:state.procIndex });
+    offs, ink, dict:state.dict, processed:state.processed, procIndex:state.procIndex }, urgent===true)
+    .then(ok=>{ if (!ok && !saveWarned){ saveWarned=true; alert("Lucid Reader could not save your place and notes: this device's storage for the app is full. Export a backup from Settings, then remove a book you no longer need."); } })
+    .catch(()=>{});
   if (state.libEntry){ state.libEntry.pos=state.idx; state.libEntry.noteCount=state.leaves.filter(l=>l.type==="note").length;
     state.libEntry.processed=state.processed; state.libEntry.lastOpenedAt=Date.now();
     const lib=loadLib(); const i=lib.findIndex(b=>b.id===state.id); if(i>-1){ lib[i]=state.libEntry; saveLib(lib); } }
 }
 
 /* ===== open / begin a book ===== */
+let opening=false;
 async function openBook(id){
-  const lib=loadLib(); const entry=lib.find(b=>b.id===id); if(!entry) return;
-  const text=await getText(id);
-  if (text==null){ alert("This book's text is no longer stored on this device. Add the file again to restore it."); return; }
-  curImages = (TEXTDB.ok() ? await TEXTDB.getImgs(id) : null) || null;
-  beginBook(id, entry, text);
+  if (opening) return; opening=true;
+  try {
+    const lib=loadLib(); const entry=lib.find(b=>b.id===id); if(!entry) return;
+    const text=await getText(id);
+    if (text==null){ alert("This book's text is no longer stored on this device. Add the file again to restore it."); return; }
+    curImages = (TEXTDB.ok() ? await TEXTDB.getImgs(id) : null) || null;
+    const saved=await loadState(id);
+    pgCache = TEXTDB.ok() ? await TEXTDB.kvGet("pg:"+id) : null;
+    beginBook(id, entry, text, saved);
+  } finally { opening=false; }
 }
-function beginBook(id, entry, text){
+function beginBook(id, entry, text, saved){
   state.id=id; state.title=entry.title; state.libEntry=entry; state.ink={}; state.noteSeq=0; state.aiBlocked=false;
   state.dict=[]; state.dictSet=new Set(); state.processed=false; state.procIndex=0; state.jobId++;
   const payload = parseStored(text);
@@ -932,7 +1137,6 @@ function beginBook(id, entry, text){
   state.blocks = buildBlocks(state.text, 8000);
   state.leaves=[]; state.idx=0;
 
-  const saved=store.getJSON("lucid:state:"+id, null);
   if (saved && Array.isArray(saved.dict)) addWords(saved.dict);
   /* the reader must be on screen before measuring: a hidden element reports zero height */
   showView("reader"); $("title").textContent=entry.title;
@@ -941,38 +1145,32 @@ function beginBook(id, entry, text){
   const textLeaves=pages.map(items=>{ const off=pageOffset(state.doc, items, cum);
     return {type:"text", id:"t"+off, off, items}; });
   if (saved){
-    const byId={}; textLeaves.forEach(l=>byId[l.id]=l); const leaves=[];
-    let lastOff=0;
+    /* pages may be cut differently from last time (text size, rotation, another device), so the
+       saved order is not trusted: text pages go in book order and note pages are slotted back in */
+    const notes=[]; let lastOff=0;
     (saved.order||[]).forEach(o=>{
-      if (o.ty==="t"){
-        /* older saves used sequential ids (t0, t1) at a fixed 1700 chars per page */
-        let leaf=byId[o.id];
-        if (!leaf){ const legacy=/^t(\d+)$/.test(o.id||"") ? parseInt(o.id.slice(1),10) : null;
-          const off=(o.off!=null)?o.off:(legacy!=null?legacy*1700:null);
-          if (off!=null){ const near=nearestLeaf(textLeaves,off); if(near&&byId[near.id]) leaf=near; } }
-        if (leaf){ leaves.push(leaf); delete byId[leaf.id]; lastOff=leaf.off||0; }
-      } else if (o.ty==="n"){
-        leaves.push({type:"note", id:o.id, text:o.text||"", afterOff:(o.after!=null?o.after:lastOff)});
+      if (o.ty==="t"){ if (o.off!=null) lastOff=o.off; }
+      else if (o.ty==="n"){
+        notes.push({type:"note", id:o.id, text:o.text||"", afterOff:(o.after!=null?o.after:lastOff)});
         const num=parseInt((o.id||"n0").slice(1),10); if(num>state.noteSeq) state.noteSeq=num;
       } });
-    textLeaves.forEach(l=>{ if(byId[l.id]) leaves.push(l); });
-    state.leaves=leaves.length?leaves:textLeaves;
-    /* ink: note pages keep their own key; text-page ink moves to the page nearest its old offset */
+    state.leaves=mergeLeaves(textLeaves, notes);
+    /* ink: note pages keep their own key; text-page ink goes to the page that now holds its old offset */
     const ink=saved.ink||{};
     for (const lid in ink){
-      const strokes=ink[lid].map(s=>({tool:s.t,color:s.c,size:s.w,pts:s.p.map(a=>({x:a[0],y:a[1],p:a[2]}))}));
-      if (lid.charAt(0)==="n"){ state.ink[lid]=(state.ink[lid]||[]).concat(strokes); continue; }
-      let key=lid;
-      if (!byIdHas(textLeaves,lid)){
-        const legacy=/^t(\d+)$/.test(lid)?parseInt(lid.slice(1),10):null;
-        const off=(saved.offs&&saved.offs[lid]!=null)?saved.offs[lid]:(legacy!=null?legacy*1700:null);
-        const near=(off!=null)?nearestLeaf(textLeaves,off):null;
-        if (near) key=near.id; else continue;
-      }
-      state.ink[key]=(state.ink[key]||[]).concat(strokes);
+      const strokes=(ink[lid]||[]).map(s=>({tool:s.t,color:s.c,size:s.w,pts:(s.p||[]).map(a=>({x:a[0],y:a[1],p:a[2]}))}));
+      if (!strokes.length) continue;
+      if (lid.charAt(0)==="n"){ if (notes.some(nl=>nl.id===lid)) state.ink[lid]=(state.ink[lid]||[]).concat(strokes); continue; }
+      const off=(saved.offs&&saved.offs[lid]!=null)?saved.offs[lid]:(parseInt(lid.slice(1),10)||0);
+      const leaf=leafAtOff(textLeaves, off);
+      if (leaf) state.ink[leaf.id]=(state.ink[leaf.id]||[]).concat(strokes);
     }
     state.processed=!!saved.processed; state.procIndex=saved.procIndex||0;
-    state.idx=Math.min(saved.pos||0, state.leaves.length-1);
+    let idx=-1;
+    if (saved.posNote) idx=state.leaves.findIndex(l=>l.id===saved.posNote);
+    if (idx<0 && saved.posOff!=null){ const leaf=leafAtOff(textLeaves, saved.posOff); idx=leaf?state.leaves.indexOf(leaf):-1; }
+    if (idx<0) idx=Math.min(saved.pos||0, state.leaves.length-1);
+    state.idx=Math.max(0, Math.min(idx, state.leaves.length-1));
   } else { state.leaves=textLeaves; state.idx=0; }
 
   entry.pages=textLeaves.length; entry.lastOpenedAt=Date.now();
@@ -984,51 +1182,35 @@ function beginBook(id, entry, text){
   else if (hasKey() && aiProvider()==="gemini"){ processBook(); }
   else { hideProcessing(); showNeedSetup(); }
 }
-function byIdHas(leaves, id){ for(const l of leaves){ if(l.id===id) return true; } return false; }
 /* Re-lay the book out at the current text size and screen, keeping ink, notes and place. */
 function repaginate(){
   if (!state.id || !state.text) return;
   const cur=state.leaves[state.idx];
   let anchorOff=0, anchorNote=null;
-  if (cur){ if (cur.type==="text") anchorOff=cur.off||0;
-    else { anchorNote=cur.id; for(let i=state.idx;i>=0;i--){ if(state.leaves[i].type==="text"){ anchorOff=state.leaves[i].off||0; break; } } } }
-  /* note pages remember which text offset they follow */
-  const notes=[]; let lastOff=0;
-  for (const l of state.leaves){
-    if (l.type==="text") lastOff=l.off||0;
-    else notes.push({leaf:l, after:(l.afterOff!=null?l.afterOff:lastOff)});
-  }
+  if (cur){ if (cur.type==="text") anchorOff=cur.off||0; else { anchorNote=cur.id; anchorOff=cur.afterOff||0; } }
+  const notes=state.leaves.filter(l=>l.type==="note");
   const cum=cumOffsets(state.doc);
   const pages=paginateFitted(state.doc, state.dict, state.id);
   const textLeaves=pages.map(items=>{ const off=pageOffset(state.doc, items, cum);
     return {type:"text", id:"t"+off, off, items}; });
-  /* move ink from each old text page to the new page nearest its offset */
+  /* move ink from each old text page to the new page that holds its offset */
   const newInk={};
   for (const lid in state.ink){
     const strokes=state.ink[lid]; if(!strokes||!strokes.length) continue;
     if (lid.charAt(0)==="n"){ newInk[lid]=(newInk[lid]||[]).concat(strokes); continue; }
-    const off=parseInt(lid.slice(1),10)||0;
-    const near=nearestLeaf(textLeaves, off);
-    if (near) newInk[near.id]=(newInk[near.id]||[]).concat(strokes);
+    const leaf=leafAtOff(textLeaves, parseInt(lid.slice(1),10)||0);
+    if (leaf) newInk[leaf.id]=(newInk[leaf.id]||[]).concat(strokes);
   }
   state.ink=newInk;
-  /* rebuild the order, dropping each note back in after its anchor page */
-  const leaves=[];
-  for (const t of textLeaves){
-    leaves.push(t);
-    for (const n of notes){ if(!n.used && nearestLeaf(textLeaves, n.after)===t){ n.leaf.afterOff=n.after; leaves.push(n.leaf); n.used=true; } }
-  }
-  for (const n of notes){ if(!n.used){ n.leaf.afterOff=n.after; leaves.push(n.leaf); } }
-  state.leaves=leaves;
+  state.leaves=mergeLeaves(textLeaves, notes);
   /* restore the reading position */
-  let idx=0;
-  if (anchorNote){ const i=leaves.findIndex(l=>l.id===anchorNote); if(i>-1) idx=i; }
-  if (!anchorNote || idx===0){ const near=nearestLeaf(textLeaves, anchorOff); const i=near?leaves.indexOf(near):0; idx=i>-1?i:0; }
-  state.idx=Math.max(0, Math.min(idx, leaves.length-1));
+  let idx=-1;
+  if (anchorNote) idx=state.leaves.findIndex(l=>l.id===anchorNote);
+  if (idx<0){ const leaf=leafAtOff(textLeaves, anchorOff); idx=leaf?state.leaves.indexOf(leaf):0; }
+  state.idx=Math.max(0, Math.min(idx, state.leaves.length-1));
   if (state.libEntry) state.libEntry.pages=textLeaves.length;
   renderLeaf(); scheduleSave();
 }
-/* If the first rendered page still overflows, tighten the limit and lay the book out again. */
 
 /* ===== add a book from a file ===== */
 async function addBookFromFile(file){
@@ -1044,7 +1226,9 @@ async function addBookFromFile(file){
       entry={ id, title, format, addedAt:Date.now(), lastOpenedAt:Date.now(), pages:Math.max(1,Math.round(text.length/1400)), pos:0, noteCount:0, processed:false };
       lib.push(entry); saveLib(lib);
     }
-    toastOff(); renderShelf(); beginBook(id, entry, text);
+    const saved=await loadState(id);
+    pgCache = TEXTDB.ok() ? await TEXTDB.kvGet("pg:"+id) : null;
+    toastOff(); renderShelf(); beginBook(id, entry, text, saved);
   } catch(e){ toastOff(); alert(e.message||"Could not open that file."); }
 }
 
@@ -1058,7 +1242,7 @@ function importPack(file){
     if (!pack || !Array.isArray(pack.dict) || (!pack.blocks && !pack.text)) { alert("That is not a valid word pack file."); return; }
     const doc = hasV4 ? pack.blocks
               : hasOld ? pack.blocks.map(b=>({h:blockToHtml(b), br:b.br}))
-              : cleanText(pack.text).split(/\n{2,}/).map(x=>x.trim()).filter(Boolean).map(x=>({h:"<p>"+escapeHtml(x)+"</p>"}));
+              : cleanText(String(pack.text||"")).split(/\n{2,}/).map(x=>x.trim()).filter(Boolean).map(x=>({h:"<p>"+x.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")+"</p>"}));
     const stored = docToStored(doc, pack.css||"");
     const flat = docPlain(doc);
     const title=(pack.title||"Untitled").toString();
@@ -1066,10 +1250,11 @@ function importPack(file){
     const id=hashId(title+":"+flat.length+":"+flat.slice(0,256));
     if (!(await putText(id, stored))){ alert("Could not save this book to device storage. Free up space on the device and try again."); return; }
     if (pack.images && typeof pack.images==="object" && TEXTDB.ok()){ await TEXTDB.setImgs(id, pack.images); }
-    store.del("lucid:pg:"+id);   /* figures and blocks change page heights, so drop cached pagination */
-    const prev=store.getJSON("lucid:state:"+id, null);
-    store.setJSON("lucid:state:"+id, {
-      pos: prev?(prev.pos||0):0,
+    /* figures and blocks change page heights, so drop cached pagination */
+    store.del(PPFX+id); if (TEXTDB.ok()) await TEXTDB.kvDel("pg:"+id); if (pgCache && pgCache.id===id) pgCache=null;
+    const prev=await loadState(id);
+    await storeState(id, {
+      pos: prev?(prev.pos||0):0, posOff: prev?(prev.posOff||0):0, posNote: prev?(prev.posNote||null):null,
       order: (prev&&Array.isArray(prev.order)&&prev.order.length) ? prev.order : [],
       offs: (prev&&prev.offs)?prev.offs:{},
       ink: prev?(prev.ink||{}):{},
@@ -1092,9 +1277,11 @@ function renderLeaf(){
   const leaf=state.leaves[state.idx], reader=$("reader");
   let foot="";
   if (leaf.type==="text"){
-    reader.innerHTML='<div class="page-inner">'+renderItems(state.doc, leaf.items, state.dict, false)+'</div>';
+    reader.innerHTML='<div class="page-inner">'+renderItems(state.doc, leaf.items, state.dict, HL_OK)+'</div>';
+    if (HL_OK) paintGlosses(reader.querySelector(".bk"), state.dict);
     foot=footerHtml();
   } else {
+    if (HL_OK) paintGlosses(null, null);
     reader.innerHTML='<div class="page-inner"><div class="note-sheet"><div class="note-tag">Note page</div><textarea class="note-area" id="note-area" placeholder="Write your notes here. You can also draw on this page with the pencil."></textarea></div></div>';
     const ta=$("note-area"); ta.value=leaf.text||""; ta.addEventListener("input",()=>{ leaf.text=ta.value; scheduleSave(); });
   }
@@ -1106,16 +1293,20 @@ function renderLeaf(){
 /* Safety net: a few blocks (wide tables, grouped figures) cannot be split across pages.
    Scale those down so a page never scrolls, whatever the book contains. */
 function fitPage(){
-  const inner=document.querySelector("#reader .page-inner"); if(!inner) return;
+  const inner=document.querySelector("#reader .page-inner"), reader=$("reader"); if(!inner||!reader) return;
   inner.style.zoom="";
-  /* zoom (unlike transform) shrinks the laid-out height, so the page really stops scrolling */
-  for (let pass=0; pass<4; pass++){
-    const over=document.documentElement.scrollHeight - window.innerHeight;
-    if (over<=2) break;
-    const h=inner.offsetHeight; if (h<=0) break;
-    const cur=parseFloat(inner.style.zoom)||1;
-    const k=Math.max(0.4, cur*Math.max(0.4,(h-over-6)/h));
+  const leaf=state.leaves[state.idx]; if (leaf && leaf.type!=="text") return;
+  const cs=getComputedStyle(reader), pad=(parseFloat(cs.paddingTop)||0)+(parseFloat(cs.paddingBottom)||0);
+  const avail=availHeight();
+  /* zoom (unlike transform) shrinks the laid-out height. The reader's own height is read because
+     browsers disagree about what a zoomed element reports for itself. */
+  let k=1;
+  for (let pass=0; pass<5; pass++){
+    const h=reader.getBoundingClientRect().height-pad;
+    if (h<=avail+1 || h<=0) break;
+    k=Math.max(0.3, k*(avail/h)*0.995);
     inner.style.zoom=k.toFixed(4);
+    if (k<=0.3) break;
   }
 }
 function setFooter(html){
@@ -1127,8 +1318,9 @@ function setFooter(html){
 function maybeRefreshPage(){
   if (state.mode==="draw") return; const leaf=state.leaves[state.idx]; if(!leaf||leaf.type!=="text") return;
   const sel=window.getSelection(); if (sel&&!sel.isCollapsed) return;
+  if (HL_OK){ paintGlosses(document.querySelector("#reader .bk"), state.dict); setFooter(footerHtml()); return; }   /* new words found: repaint, nothing moves */
   $("reader").innerHTML='<div class="page-inner">'+renderItems(state.doc, leaf.items, state.dict, false)+'</div>';
-  setFooter(footerHtml()); mountCanvas(leaf.id);
+  setFooter(footerHtml()); fitPage(); mountCanvas(leaf.id);
 }
 
 /* ===== whole-book processing ===== */
@@ -1158,17 +1350,17 @@ async function processBook(){
   if (state.processed){ hideProcessing(); return; }
   if (!hasKey()){ hideProcessing(); showNeedSetup(); return; }
   const myJob=state.jobId; showProcessing();
-  const pace = aiProvider()==="gemini" ? 4200 : 900;
+  const pace = aiProvider()==="gemini" ? 4200 : 900; let waits=0;
   for (let i=state.procIndex; i<state.blocks.length; i++){
     if (state.jobId!==myJob) return;
     try {
       const raw=await callAI(WORD_SYS, [{role:"user",text:state.blocks[i]}], { json:true, schema:WORD_SCHEMA, maxTokens:2048 });
       if (state.jobId!==myJob) return;
       if (addWords(parseWords(raw))) maybeRefreshPage();
-      state.procIndex=i+1; updateProcessing(state.procIndex, state.blocks.length); scheduleSave();
+      state.procIndex=i+1; waits=0; updateProcessing(state.procIndex, state.blocks.length); scheduleSave();
     } catch(err){
       const m=String(err.message||"");
-      if (m.indexOf("429")>-1){ await sleep(30000); i--; continue; }
+      if (m.indexOf("429")>-1 && waits++<8){ await sleep(30000); i--; continue; }   /* rate limited: wait, but not for ever */
       procError("Word finding stopped. "+m+"  You can keep reading, fix the provider in Settings, or add a ready word pack instead.",
         [{label:"Read anyway",cls:"ghost",fn:hideProcessing},{label:"Open Settings",cls:"primary",fn:()=>{ hideProcessing(); openSettings(); }}]); return;
     }
@@ -1185,13 +1377,15 @@ function hideAIBanner(){ $("ai-banner").style.display="none"; }
 /* ===== canvas drawing (pointer-capture + coalesced + smoothing) ===== */
 let drawing=false, curStroke=null, curLeafId=null, penActive=false, fingerDraw=false;
 let fingerPid=null, fingerDownTime=0, fingerDownPos=null, fingerMoved=false, lastTapTime=0, lastTapPos=null, lastWasTap=false, lastPenTool="pen";
-let scrollId=null, scrollStartY=0, scrollStartTop=0, rafPending=false, lastPenTs=0;
+let scrollId=null, scrollStartY=0, scrollStartTop=0, rafPending=false, lastPenTs=0, inkOx=0;
 function mountCanvas(leafId){ const reader=$("reader"); canvas=document.createElement("canvas"); canvas.id="ink"; reader.appendChild(canvas); sizeCanvas(); attachDraw(leafId); drawAll(leafId); }
 function sizeCanvas(){ if(!canvas) return; const reader=$("reader"); const w=reader.clientWidth, h=reader.scrollHeight; dpr=window.devicePixelRatio||1;
   canvas.style.width=w+"px"; canvas.style.height=h+"px"; canvas.width=Math.floor(w*dpr); canvas.height=Math.floor(h*dpr);
-  ctx=canvas.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0); ctx.lineCap="round"; ctx.lineJoin="round"; }
+  /* strokes are kept relative to the left edge of the text column, which is centred in the window */
+  const inner=reader.querySelector(".page-inner"); inkOx = inner ? Math.round(inner.getBoundingClientRect().left-canvas.getBoundingClientRect().left) : 0;
+  ctx=canvas.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,inkOx*dpr,0); ctx.lineCap="round"; ctx.lineJoin="round"; }
 function styleFor(s){ ctx.lineCap="round"; ctx.lineJoin="round"; if(s.tool==="hi"){ ctx.globalCompositeOperation="multiply"; ctx.globalAlpha=.4; ctx.strokeStyle=s.color; } else { ctx.globalCompositeOperation="source-over"; ctx.globalAlpha=1; ctx.strokeStyle=s.color; } }
-function drawAll(leafId){ if(!ctx) return; ctx.clearRect(0,0,canvas.width,canvas.height); (state.ink[leafId]||[]).forEach(drawStroke); }
+function drawAll(leafId){ if(!ctx) return; ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,canvas.width,canvas.height); ctx.restore(); (state.ink[leafId]||[]).forEach(drawStroke); }
 function drawStroke(s){ const pts=s.pts; if(!pts.length) return; styleFor(s);
   if (pts.length===1){ ctx.beginPath(); ctx.arc(pts[0].x,pts[0].y,(s.tool==="hi"?s.size:s.size*(0.45+(pts[0].p||.5)*1.1))/2,0,6.29); ctx.fillStyle=ctx.strokeStyle; ctx.fill(); return; }
   for (let i=1;i<pts.length;i++){ const p0=pts[i-1], p1=pts[i];
@@ -1209,7 +1403,7 @@ function attachDraw(leafId){ curLeafId=leafId;
   canvas.addEventListener("touchstart",e=>{ if(state.mode==="draw") e.preventDefault(); },{passive:false});
   canvas.addEventListener("touchmove",e=>{ if(state.mode==="draw") e.preventDefault(); },{passive:false});
   canvas.addEventListener("contextmenu",e=>e.preventDefault()); }
-function ptFrom(e){ const r=canvas.getBoundingClientRect(); let p=(e.pressure&&e.pressure>0)?e.pressure:.5; if(e.pointerType!=="pen") p=.5; return { x:e.clientX-r.left, y:e.clientY-r.top, p }; }
+function ptFrom(e){ const r=canvas.getBoundingClientRect(); let p=(e.pressure&&e.pressure>0)?e.pressure:.5; if(e.pointerType!=="pen") p=.5; return { x:e.clientX-r.left-inkOx, y:e.clientY-r.top, p }; }
 function isDrawInput(e){ return e.pointerType==="pen" || e.pointerType==="mouse" || (fingerDraw && e.pointerType==="touch"); }
 function coalesced(e){ if (e.getCoalescedEvents){ const c=e.getCoalescedEvents(); if (c && c.length) return c; } return [e]; }
 function onDown(e){ if(state.mode!=="draw") return;
@@ -1372,7 +1566,7 @@ function provHintHtml(p){
   const map={
     gemini:["https://aistudio.google.com/apikey","Free tier. Create a key","If Explain fails with 404, the model name changed: try <b>gemini-2.5-flash</b> or <b>gemini-flash-latest</b> in the model box. A 403 usually means the Generative Language API is not enabled or the key has restrictions."],
     openai:["https://platform.openai.com/api-keys","Paid. Create a key","Default <b>gpt-4o-mini</b> is inexpensive. You can set <b>gpt-4o</b> or another model id."],
-    anthropic:["https://console.anthropic.com/settings/keys","Paid. Create a key","Default <b>claude-sonnet-5</b> (best quality, still fast). For quicker, cheaper replies use <b>claude-haiku-4-5-20251001</b>. If a model errors, paste the exact id from your Anthropic console."],
+    anthropic:["https://console.anthropic.com/settings/keys","Paid. Create a key","Default <b>claude-sonnet-5-5</b> (best quality, still fast). For quicker, cheaper replies use <b>claude-haiku-5-5</b>. If a model errors, paste the exact id from your Anthropic console."],
     openrouter:["https://openrouter.ai/keys","Paid, one key for many models. Create a key","Default <b>openai/gpt-4o-mini</b>. Set any model id OpenRouter lists."]
   };
   const m=map[p]||map.gemini;
@@ -1395,12 +1589,15 @@ async function testConnection(){ const tr=$("test-result"); tr.className="testre
 
 /* ===== backup ===== */
 async function exportBackup(){ const data={}; store.keys().forEach(k=>{ if(k.indexOf("lucid:")===0&&k!==KEY_API&&k!==KEY_AI) data[k]=store.get(k); });
-  const texts={}, images={};
+  flushSave();
+  for (const k in data){ if (k.indexOf(PPFX)===0) delete data[k]; }      /* page caches are rebuilt, not backed up */
+  const texts={}, images={}, states={};
   if (TEXTDB.ok()){
     for (const id of await TEXTDB.keys()){ const v=await TEXTDB.get(id); if(v!=null) texts[id]=v; }
     for (const id of await TEXTDB.imgKeys()){ const v=await TEXTDB.getImgs(id); if(v) images[id]=v; }
+    for (const k of await TEXTDB.kvKeys()){ if (String(k).indexOf("state:")===0){ const v=await TEXTDB.kvGet(k); if(v) states[String(k).slice(6)]=v; } }
   }
-  const json=JSON.stringify({app:"lucid-reader",v:6,data,texts,images});
+  const json=JSON.stringify({app:"lucid-reader",v:7,data,texts,images,states});
   const d=new Date(), pad=n=>String(n).padStart(2,"0");
   const fname="lucid-reader-backup-"+d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+".json";
   const blob=new Blob([json],{type:"application/json"});
@@ -1416,7 +1613,11 @@ async function exportBackup(){ const data={}; store.keys().forEach(k=>{ if(k.ind
 function importBackup(file){ const r=new FileReader(); r.onload=async()=>{ try { const obj=JSON.parse(r.result); const data=obj.data||obj; let n=0;
   for (const k in data){ if(k.indexOf("lucid:")===0&&k!==KEY_API&&k!==KEY_AI){
     if (k.indexOf(TPFX)===0){ await putText(k.slice(TPFX.length), data[k]); n++; }   /* older backups keep texts here */
+    else if (k.indexOf(SPFX)===0){ let o=null; try { o=JSON.parse(data[k]); } catch(e){} if (o){ await storeState(k.slice(SPFX.length), o); n++; } }   /* and book state here */
+    else if (k.indexOf(PPFX)===0){ /* stale page cache: skip */ }
     else { store.set(k,data[k]); n++; } } }
+  const states=obj.states||{};
+  for (const id in states){ if (states[id]){ await storeState(id, states[id]); if (TEXTDB.ok()) await TEXTDB.kvDel("pg:"+id); n++; } }
   const texts=obj.texts||{};
   for (const id in texts){ await putText(id, texts[id]); n++; }
   const images=obj.images||{};
@@ -1450,7 +1651,7 @@ function showView(v){ currentView=v;
 $("add-top").addEventListener("click",()=>$("file").click());
 $("add-empty").addEventListener("click",()=>$("file").click());
 $("file").addEventListener("change",e=>{ if(e.target.files[0]) addBookFromFile(e.target.files[0]); e.target.value=""; });
-$("back").addEventListener("click",()=>{ setMode("read"); state.jobId++; hideProcessing(); hideAIBanner(); showView("library"); });
+$("back").addEventListener("click",()=>{ setMode("read"); state.jobId++; flushSave(); hideProcessing(); hideAIBanner(); showView("library"); });
 $("btn-notes").addEventListener("click",openNotes);
 $("btn-draw").addEventListener("click",()=>setMode(state.mode==="draw"?"read":"draw"));
 $("btn-addnote").addEventListener("click",addNotePage);
@@ -1491,7 +1692,7 @@ let relayTimer=null;
 function relayoutPages(){
   if (currentView!=="reader" || !state.text){ refreshReadingLayout(); return; }
   clearTimeout(relayTimer);
-  relayTimer=setTimeout(()=>{ if(state.id) store.del("lucid:pg:"+state.id); repaginate(); }, 120);
+  relayTimer=setTimeout(()=>{ pgCache=null; repaginate(); }, 120);
 }
 $("fs-up").addEventListener("click",()=>{ prefs.fs=Math.min(28,prefs.fs+1); applyPrefs(); savePrefs(); relayoutPages(); });
 $("fs-down").addEventListener("click",()=>{ prefs.fs=Math.max(15,prefs.fs-1); applyPrefs(); savePrefs(); relayoutPages(); });
@@ -1513,8 +1714,13 @@ $("import-btn").addEventListener("click",()=>$("import-file").click());
 $("import-file").addEventListener("change",e=>{ if(e.target.files[0]) importBackup(e.target.files[0]); e.target.value=""; });
 
 document.addEventListener("selectionchange",onSelectionChange);
-window.addEventListener("scroll",()=>{},true);
-window.addEventListener("resize",()=>{ hideExplain(); relayoutPages(); });
+/* only a real change of window size re-cuts the pages (Safari also fires resize for its own toolbars) */
+window.addEventListener("resize",()=>{ hideExplain(); if (currentView==="reader" && state.text && layoutSig()===lastLaySig){ refreshReadingLayout(); return; } relayoutPages(); });
+/* never lose the last few strokes or the reading place when the app is put away */
+document.addEventListener("visibilitychange",()=>{ if (document.visibilityState==="hidden") flushSave(); });
+window.addEventListener("pagehide",flushSave);
+/* ask the browser to keep this site's books and notes rather than clearing them when space is short */
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{}); } catch(e){}
 document.addEventListener("keydown",e=>{ const tg=e.target&&e.target.tagName; if(tg==="INPUT"||tg==="TEXTAREA") return; if(currentView!=="reader"||state.mode==="draw") return; if(e.key==="ArrowRight") goTo(state.idx+1); if(e.key==="ArrowLeft") goTo(state.idx-1); });
 $("follow-send").addEventListener("click",askFollowUp);
 $("follow-input").addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); askFollowUp(); } });
