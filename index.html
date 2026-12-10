@@ -1721,6 +1721,8 @@ document.addEventListener("visibilitychange",()=>{ if (document.visibilityState=
 window.addEventListener("pagehide",flushSave);
 /* ask the browser to keep this site's books and notes rather than clearing them when space is short */
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{}); } catch(e){}
+/* keep a copy of the app on the device so it opens with no connection (see sw.js) */
+try { if ("serviceWorker" in navigator && location.protocol!=="file:") navigator.serviceWorker.register("sw.js").catch(()=>{}); } catch(e){}
 document.addEventListener("keydown",e=>{ const tg=e.target&&e.target.tagName; if(tg==="INPUT"||tg==="TEXTAREA") return; if(currentView!=="reader"||state.mode==="draw") return; if(e.key==="ArrowRight") goTo(state.idx+1); if(e.key==="ArrowLeft") goTo(state.idx-1); });
 $("follow-send").addEventListener("click",askFollowUp);
 $("follow-input").addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); askFollowUp(); } });
