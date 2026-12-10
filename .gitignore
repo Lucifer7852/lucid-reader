@@ -1,0 +1,4 @@
+# Only the app itself is tracked. Books and word packs stay out of the repository.
+*
+!.gitignore
+!index.html

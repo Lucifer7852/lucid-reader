@@ -1,0 +1,1530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Lucid Reader</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+  :root{
+    --bg:#f3ece0; --paper:#fbf7ef; --ink:#2c2620; --soft:#75695b; --faint:#a99d8c;
+    --accent:#1f6f6b; --accent-deep:#175b57; --mark:rgba(31,111,107,.10);
+    --bar:rgba(251,247,239,.86); --line:#e7ddcd; --line-2:#efe7d8;
+    --shadow:0 12px 38px rgba(70,52,24,.16); --shadow-sm:0 4px 16px rgba(70,52,24,.12);
+    --fs:19px; --ls:1.62; --serif:"Iowan Old Style","Palatino Linotype",Palatino,Charter,Georgia,"Times New Roman",serif;
+    --sans:ui-sans-serif,system-ui,-apple-system,"SF Pro Text",sans-serif;
+  }
+  :root[data-theme="sepia"]{ --bg:#efe4cf; --paper:#f7eed8; --ink:#3d3220; --soft:#7c6a4e; --faint:#a9926a;
+    --accent:#9a6a2f; --accent-deep:#83591f; --mark:rgba(154,106,47,.13); --bar:rgba(247,238,216,.88); --line:#e0d2b4; --line-2:#e9ddc4; }
+  :root[data-theme="night"]{ --bg:#121019; --paper:#1a1722; --ink:#e7e2d4; --soft:#9b93a6; --faint:#6f6880;
+    --accent:#8fb6ff; --accent-deep:#a9c7ff; --mark:rgba(143,182,255,.15); --bar:rgba(26,23,34,.86); --line:#2a2636; --line-2:#211d2c;
+    --shadow:0 12px 40px rgba(0,0,0,.55); --shadow-sm:0 4px 18px rgba(0,0,0,.5); }
+  @media (prefers-color-scheme: dark){ :root:not([data-theme]){ --bg:#121019; --paper:#1a1722; --ink:#e7e2d4; --soft:#9b93a6; --faint:#6f6880;
+    --accent:#8fb6ff; --accent-deep:#a9c7ff; --mark:rgba(143,182,255,.15); --bar:rgba(26,23,34,.86); --line:#2a2636; --line-2:#211d2c;
+    --shadow:0 12px 40px rgba(0,0,0,.55); --shadow-sm:0 4px 18px rgba(0,0,0,.5); } }
+
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; padding:0; min-height:100%;}
+  body{background:var(--bg); color:var(--ink); font-family:var(--serif); -webkit-font-smoothing:antialiased; overscroll-behavior:none;}
+  body.drawing{touch-action:none;}
+  button{font-family:var(--sans); border:none; background:transparent; color:var(--ink); cursor:pointer; transition:background .15s, transform .08s, opacity .15s;}
+  button:active{transform:scale(.94);}
+
+  header{position:fixed; top:0; left:0; right:0; z-index:50; height:calc(54px + env(safe-area-inset-top)); padding-top:env(safe-area-inset-top);
+    display:flex; align-items:center; gap:8px; padding-left:10px; padding-right:10px; background:var(--bar);
+    backdrop-filter:saturate(170%) blur(16px); -webkit-backdrop-filter:saturate(170%) blur(16px); border-bottom:1px solid var(--line);}
+  .iconbtn{width:42px; height:38px; border-radius:11px; display:inline-flex; align-items:center; justify-content:center; font-size:18px; color:var(--ink);}
+  .iconbtn:hover{background:var(--mark);}
+  #title{flex:1; min-width:0; text-align:center; font-family:var(--serif); font-weight:600; font-size:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:0 4px;}
+  .aa b{font-size:18px;} .aa span{font-size:12px;}
+
+  #library{min-height:100vh; padding:calc(74px + env(safe-area-inset-top)) 20px 60px; max-width:900px; margin:0 auto;}
+  .lib-head{display:flex; align-items:baseline; justify-content:space-between; margin:6px 2px 22px; gap:10px;}
+  .lib-head h1{font-size:27px; font-weight:600; margin:0;}
+  .lib-head .count{font-family:var(--sans); font-size:12.5px; color:var(--soft);}
+  .addbtn{height:40px; padding:0 16px; border-radius:13px; background:var(--accent); color:#fff; font-size:14px; font-weight:600; display:inline-flex; align-items:center; gap:8px; box-shadow:var(--shadow-sm);}
+  .addbtn:hover{background:var(--accent-deep);}
+
+  .shelf{display:grid; grid-template-columns:repeat(auto-fill, minmax(150px,1fr)); gap:18px;}
+  .card{position:relative; cursor:pointer; border-radius:16px; overflow:hidden; background:var(--paper); box-shadow:var(--shadow-sm); border:1px solid var(--line-2); transition:transform .14s, box-shadow .14s;}
+  .card:hover{transform:translateY(-3px); box-shadow:var(--shadow);}
+  .cover{aspect-ratio:3/4; padding:16px 15px; display:flex; flex-direction:column; justify-content:space-between; position:relative;}
+  .cover .fmt{align-self:flex-start; font-family:var(--sans); font-size:9.5px; font-weight:700; letter-spacing:.14em; color:rgba(255,255,255,.92); background:rgba(255,255,255,.18); padding:3px 7px; border-radius:6px;}
+  .cover .ctitle{font-family:var(--serif); font-weight:600; font-size:17px; line-height:1.22; color:#fff; text-shadow:0 1px 10px rgba(0,0,0,.28); display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden;}
+  .cover::after{content:""; position:absolute; left:0; right:0; top:0; height:14px; background:rgba(255,255,255,.16); border-bottom:1px solid rgba(255,255,255,.12);}
+  .badge-ready{position:absolute; bottom:10px; right:10px; font-family:var(--sans); font-size:9px; font-weight:700; letter-spacing:.08em; color:#fff; background:rgba(0,0,0,.3); padding:3px 7px; border-radius:6px;}
+  .meta{padding:10px 13px 13px;}
+  .meta .row1{font-family:var(--sans); font-size:11.5px; color:var(--soft); display:flex; justify-content:space-between; gap:8px;}
+  .meta .row1 .notes{color:var(--accent); font-weight:600;}
+  .pbar{height:4px; background:var(--mark); border-radius:3px; margin-top:9px; overflow:hidden;}
+  .pbar i{display:block; height:100%; background:var(--accent); border-radius:3px;}
+  .del{position:absolute; top:8px; right:8px; width:30px; height:30px; border-radius:9px; background:rgba(0,0,0,.32); color:#fff; font-size:15px; display:none; align-items:center; justify-content:center; z-index:2; backdrop-filter:blur(4px);}
+  .card:hover .del{display:inline-flex;}
+
+  .empty{text-align:center; padding:60px 20px;}
+  .empty .glyph{width:84px;height:84px;border-radius:24px;margin:0 auto 22px; background:linear-gradient(150deg,var(--accent),var(--accent-deep)); display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow);position:relative;}
+  .empty .glyph::before{content:""; position:absolute; left:20px; right:20px; top:26px; height:14px; border:2.5px solid #fff; border-bottom:0; border-radius:8px 8px 0 0;}
+  .empty .glyph b{color:#fff; font-family:var(--serif); font-size:32px; margin-top:14px;}
+  .empty h2{font-size:23px; margin:0 0 8px; font-weight:600;}
+  .empty p{font-family:var(--sans); color:var(--soft); font-size:15px; max-width:32ch; margin:0 auto 26px; line-height:1.55;}
+  .empty .formats{font-family:var(--sans); font-size:12px; color:var(--faint); margin-top:18px; letter-spacing:.05em;}
+
+  .dropzone{position:fixed; inset:0; z-index:90; background:var(--mark); border:3px dashed var(--accent); display:none; align-items:center; justify-content:center; font-family:var(--sans); font-size:20px; color:var(--accent); font-weight:600; pointer-events:none;}
+  body.dragging .dropzone{display:flex;}
+
+  #reader-wrap{display:none;}
+  #reader{position:relative; width:min(97vw, 1400px); margin:0 auto; padding:calc(78px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom)); font-size:var(--fs); line-height:var(--ls); color:var(--ink); letter-spacing:.004em;}
+  .page-inner{max-width:640px; margin:0 auto;}
+
+  /* ---- the book's own stylesheet supplies typography; only structure lives here ---- */
+  .bk{text-align:left;}
+  .bk img{max-width:100% !important; height:auto !important; display:block; margin:0 auto; border-radius:6px;}
+  :root[data-theme="night"] .bk img{filter:brightness(.88);}
+  .bk a{color:inherit; text-decoration:none;}
+  .bk sup{line-height:0; font-size:.62em; vertical-align:super;}
+  .bk hr{border:0; height:1px; background:var(--line); width:38%; margin:1em auto; opacity:.7;}
+  .lr-cover{display:flex; align-items:center; justify-content:center;}
+  .lr-cover img{max-width:100%; height:auto; border-radius:10px; box-shadow:var(--shadow);}
+
+  /* ---- glossed word: a dotted underline costs no layout space at all ---- */
+  .gl{border-bottom:1px dotted var(--accent); cursor:pointer;}
+
+  /* ---- footer glossary strip: outside the text flow, fixed reserved height ---- */
+  #pagefoot{position:fixed; left:0; right:0; bottom:calc(58px + env(safe-area-inset-bottom));
+    width:min(640px, calc(100vw - 32px)); margin:0 auto; padding:7px 0 8px;
+    border-top:1px solid var(--line); background:var(--bg);
+    font-family:var(--sans); font-size:12px; line-height:1.45; color:var(--soft);
+    max-height:88px; overflow:hidden; z-index:20; -webkit-user-select:none; user-select:none;}
+  #pagefoot.empty{display:none;}
+  #pagefoot b{color:var(--ink); font-weight:600;}
+  #pagefoot .sep{opacity:.45; padding:0 .45em;}
+  body.drawing #reader{user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;}
+  body.drawing #reader *{-webkit-touch-callout:none;}
+  *{-webkit-tap-highlight-color:transparent;}
+  canvas, img{-webkit-touch-callout:none;}
+  ::selection{background:color-mix(in srgb, var(--accent) 26%, transparent);}
+  #ink{position:absolute; left:0; top:0; z-index:3; pointer-events:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none;}
+  body.drawing #ink{pointer-events:auto; touch-action:none;}
+  .note-sheet{position:relative; z-index:1;}
+  .note-tag{font-family:var(--sans); font-size:11px; letter-spacing:.13em; text-transform:uppercase; color:var(--accent); margin-bottom:14px; display:flex; align-items:center; gap:8px;}
+  .note-tag::before{content:""; width:18px; height:10px; border:2px solid var(--accent); border-bottom:0; border-radius:6px 6px 0 0;}
+  .note-area{width:100%; min-height:62vh; background:transparent; border:none; outline:none; resize:none; color:var(--ink); font-family:inherit; font-size:var(--fs); line-height:var(--ls); padding:0; background-image:repeating-linear-gradient(transparent, transparent calc(var(--ls) * 1em - 1px), var(--line) calc(var(--ls) * 1em));}
+  body.drawing .note-area{pointer-events:none;}
+
+  /* processing overlay */
+  #processing{position:fixed; inset:0; z-index:78; background:var(--bg); display:none; flex-direction:column; align-items:center; justify-content:center; padding:30px;}
+  #processing.on{display:flex;}
+  .proc-card{width:min(360px,90vw); text-align:center;}
+  .proc-cover{width:120px; height:160px; border-radius:12px; margin:0 auto 22px; box-shadow:var(--shadow); display:flex; align-items:flex-end; padding:14px; position:relative; overflow:hidden;}
+  .proc-cover::after{content:""; position:absolute; left:0; right:0; top:0; height:14px; background:rgba(255,255,255,.16);}
+  .proc-cover b{font-family:var(--serif); font-weight:600; font-size:16px; color:#fff; line-height:1.2; text-shadow:0 1px 10px rgba(0,0,0,.3); text-align:left; display:-webkit-box; -webkit-line-clamp:5; -webkit-box-orient:vertical; overflow:hidden;}
+  .proc-title{font-family:var(--serif); font-size:20px; font-weight:600; margin-bottom:8px;}
+  .proc-msg{font-family:var(--sans); font-size:14px; color:var(--soft); line-height:1.5; margin-bottom:18px;}
+  .proc-bar{height:6px; background:var(--mark); border-radius:4px; overflow:hidden; margin-bottom:10px;}
+  .proc-bar i{display:block; height:100%; width:0%; background:var(--accent); border-radius:4px; transition:width .4s ease;}
+  .proc-count{font-family:var(--sans); font-size:12.5px; color:var(--faint); font-variant-numeric:tabular-nums;}
+  .proc-acts{display:flex; flex-direction:column; gap:9px; margin-top:22px;}
+  .proc-acts button{height:42px; border-radius:12px; font-family:var(--sans); font-size:13.5px; font-weight:600;}
+  .proc-acts .primary{background:var(--accent); color:#fff;}
+  .proc-acts .ghost{background:var(--mark); color:var(--ink);}
+  .proc-acts .link{background:transparent; color:var(--accent); height:auto; padding:6px;}
+
+  #readbar{position:fixed; left:0; right:0; bottom:0; z-index:46; padding:8px 12px calc(8px + env(safe-area-inset-bottom)); display:none; align-items:center; gap:6px; background:var(--bar); backdrop-filter:saturate(170%) blur(16px); -webkit-backdrop-filter:saturate(170%) blur(16px); border-top:1px solid var(--line);}
+  .bbtn{height:38px; padding:0 13px; border-radius:11px; font-size:13px; font-weight:600; color:var(--ink); display:inline-flex; align-items:center; gap:6px; background:var(--mark);}
+  .bbtn:hover{background:color-mix(in srgb, var(--accent) 16%, transparent);}
+  .bbtn.active{background:var(--accent); color:#fff;}
+  .pl{font-family:var(--sans); font-size:12.5px; color:var(--soft); text-align:center; font-variant-numeric:tabular-nums; padding:6px 12px; border-radius:10px; background:var(--mark); border:1px solid var(--line); cursor:pointer;}
+  .pl:active{transform:scale(.96);}
+  #jump-back{position:fixed; inset:0; z-index:78; background:transparent; display:none;}
+  #jump-back.show{display:block;}
+  #jumpbox{position:fixed; z-index:79; left:50%; bottom:calc(74px + env(safe-area-inset-bottom)); transform:translateX(-50%);
+    display:none; align-items:center; gap:9px; padding:10px 12px; border-radius:15px; background:var(--bar);
+    backdrop-filter:saturate(160%) blur(14px); -webkit-backdrop-filter:saturate(160%) blur(14px); border:1px solid var(--line); box-shadow:var(--shadow);}
+  #jumpbox.show{display:inline-flex;}
+  .jb-label{font-family:var(--sans); font-size:13px; color:var(--soft); white-space:nowrap;}
+  #jump-input{width:92px; padding:9px 11px; border:1px solid var(--line); border-radius:11px; background:var(--bg); color:var(--ink); font-family:var(--sans); font-size:16px; text-align:center; outline:none; -webkit-appearance:none; appearance:none;}
+  #jump-input:focus{border-color:var(--accent);}
+  #jump-go{height:38px; padding:0 16px; border-radius:11px; background:var(--accent); color:#fff; font-family:var(--sans); font-size:14px; font-weight:600;}
+  #jump-go:active{transform:scale(.96);}
+
+  #drawbar{position:fixed; left:50%; transform:translateX(-50%) translateY(160%); bottom:calc(14px + env(safe-area-inset-bottom)); z-index:64; display:flex; align-items:center; gap:6px; padding:8px; background:var(--paper); border:1px solid var(--line); border-radius:16px; box-shadow:var(--shadow); transition:transform .24s cubic-bezier(.2,.8,.2,1); flex-wrap:wrap; justify-content:center; max-width:94vw;}
+  #drawbar.show{transform:translateX(-50%) translateY(0);}
+  .tbtn{width:40px; height:36px; border-radius:10px; font-size:16px; color:var(--ink); display:inline-flex; align-items:center; justify-content:center;}
+  .tbtn.active{background:var(--accent); color:#fff;}
+  .swatch{width:25px; height:25px; border-radius:50%; margin:0 2px; box-shadow:inset 0 0 0 1px rgba(130,130,130,.5);}
+  .swatch.sel{box-shadow:inset 0 0 0 1px rgba(130,130,130,.5), 0 0 0 2px var(--ink);}
+  .sep{width:1px; height:26px; background:var(--line); margin:0 2px;}
+  .donebtn{height:36px; padding:0 14px; border-radius:11px; background:var(--accent); color:#fff; font-size:13px; font-weight:600;}
+
+  /* big side navigation arrows */
+  .sidenav{position:fixed; top:50%; transform:translateY(-50%); z-index:44; width:52px; height:76px; border-radius:16px;
+    display:none; align-items:center; justify-content:center; font-size:30px; color:var(--ink);
+    background:var(--bar); backdrop-filter:saturate(160%) blur(12px); -webkit-backdrop-filter:saturate(160%) blur(12px);
+    border:1px solid var(--line); box-shadow:var(--shadow-sm); opacity:.62;}
+  .sidenav:hover{opacity:1;}
+  .sidenav:active{transform:translateY(-50%) scale(.9);}
+  .sidenav.show{display:inline-flex;}
+  .sidenav[disabled]{opacity:.2; pointer-events:none;}
+  #nav-prev{left:calc(8px + env(safe-area-inset-left));}
+  #nav-next{right:calc(8px + env(safe-area-inset-right));}
+
+  /* always-visible corner Explain button */
+  #explain-corner{position:fixed; z-index:47; left:calc(14px + env(safe-area-inset-left)); bottom:calc(66px + env(safe-area-inset-bottom));
+    display:none; align-items:center; gap:7px; height:42px; padding:0 17px; border-radius:21px;
+    background:var(--accent); color:#fff; font-family:var(--sans); font-size:13.5px; font-weight:700;
+    box-shadow:0 8px 22px rgba(0,0,0,.28); opacity:.5; transition:opacity .18s, transform .08s;}
+  #explain-corner.show{display:inline-flex;}
+  #explain-corner.ready{opacity:1;}
+  #explain-corner:active{transform:scale(.95);}
+  #explain-corner .ec-dot{width:7px;height:7px;border-radius:50%;background:#fff;opacity:.55;}
+  #explain-corner.ready .ec-dot{opacity:1; box-shadow:0 0 0 3px rgba(255,255,255,.25);}
+  .fingerbtn{width:40px; height:36px; border-radius:10px; font-size:16px; color:var(--ink); display:inline-flex; align-items:center; justify-content:center;}
+  .fingerbtn.active{background:var(--accent); color:#fff;}
+  .provsel{width:100%; padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:var(--bg); color:var(--ink); font-family:var(--sans); font-size:14px; outline:none; -webkit-appearance:none; appearance:none;}
+  .provsel:focus{border-color:var(--accent);}
+  .testresult{font-family:var(--sans); font-size:13px; line-height:1.5; margin-top:10px; padding:11px 13px; border-radius:11px; display:none;}
+  .testresult.ok{display:block; background:color-mix(in srgb, var(--accent) 14%, transparent); color:var(--accent);}
+  .testresult.err{display:block; background:rgba(192,57,43,.12); color:#b5382b;}
+  :root[data-theme="night"] .testresult.err{color:#ff9b8f; background:rgba(255,120,100,.14);}
+  #scrim{position:fixed; inset:0; background:rgba(20,14,4,.34); z-index:70; display:none;}
+  .sheet{position:fixed; z-index:80; left:50%; bottom:0; transform:translateX(-50%) translateY(100%); width:min(640px,100%); max-height:82vh; overflow:hidden; display:flex; flex-direction:column; background:var(--paper); border-radius:24px 24px 0 0; box-shadow:0 -12px 50px rgba(0,0,0,.34); transition:transform .27s cubic-bezier(.2,.8,.2,1); padding-bottom:env(safe-area-inset-bottom);}
+  .sheet.open{transform:translateX(-50%) translateY(0);}
+  .grip{width:42px;height:5px;border-radius:3px;background:var(--line);margin:11px auto 4px;}
+  .sheet-head{display:flex; align-items:center; padding:6px 22px 13px; border-bottom:1px solid var(--line);}
+  .sheet-head h3{margin:0; font-family:var(--sans); font-size:13px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:var(--accent);}
+  .sheet-head .x{margin-left:auto; width:33px;height:33px;border-radius:50%; font-size:18px; color:var(--soft); background:var(--mark);}
+  .sheet-body{padding:18px 22px 28px; overflow-y:auto; -webkit-overflow-scrolling:touch;}
+  .quote{font-style:italic; color:var(--soft); border-left:3px solid var(--accent); padding:2px 0 2px 14px; margin:0 0 16px; font-size:15.5px; line-height:1.5;}
+  .answer{font-size:16.5px; line-height:1.62;}
+  .followup{gap:8px; margin-top:16px; align-items:center;}
+  .followup .field{flex:1; font-family:var(--sans); font-size:14px; padding:11px 13px;}
+  .fu-q{margin-top:16px; font-family:var(--sans); font-size:13px; font-weight:700; color:var(--accent);}
+  .fu-a{margin-top:8px;}
+  .fu-wait{margin-top:10px;}
+  .answer.loading{color:var(--soft); font-family:var(--sans); font-size:14px; display:flex; align-items:center; gap:9px;}
+  .spin{width:15px;height:15px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .noteitem{display:flex; align-items:flex-start; gap:12px; padding:13px 0; border-bottom:1px solid var(--line-2); cursor:pointer;}
+  .noteitem:hover{opacity:.75;}
+  .ni-ico{flex:none; width:34px; height:34px; border-radius:10px; background:var(--mark); color:var(--accent); display:flex; align-items:center; justify-content:center; font-size:15px;}
+  .ni-body{flex:1; min-width:0;}
+  .ni-title{font-family:var(--sans); font-size:13px; font-weight:600; color:var(--ink); margin-bottom:2px;}
+  .ni-prev{font-size:14.5px; color:var(--soft); line-height:1.45; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;}
+  .ni-pg{flex:none; font-family:var(--sans); font-size:11.5px; color:var(--faint); padding-top:3px;}
+  .ni-del{flex:none; align-self:center; width:32px; height:32px; border-radius:9px; background:rgba(192,57,43,.12); color:#b5382b; font-size:14px; display:inline-flex; align-items:center; justify-content:center;}
+  :root[data-theme="night"] .ni-del{background:rgba(255,120,100,.16); color:#ff9b8f;}
+  .notes-empty{font-family:var(--sans); color:var(--soft); font-size:14.5px; line-height:1.6; text-align:center; padding:30px 10px;}
+  .notes-add{width:100%; margin-top:6px; height:44px; border-radius:13px; background:var(--mark); color:var(--accent); font-size:14px; font-weight:600;}
+  .lab{font-family:var(--sans); font-size:12px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--soft); margin:20px 0 9px;}
+  .lab:first-child{margin-top:0;}
+  .field{width:100%; padding:13px 14px; border:1px solid var(--line); border-radius:12px; background:var(--bg); color:var(--ink); font-family:ui-monospace,Menlo,monospace; font-size:14px; outline:none;}
+  .field:focus{border-color:var(--accent);}
+  .hint{font-family:var(--sans); font-size:12.5px; color:var(--soft); line-height:1.55; margin:9px 0 0;} .hint a{color:var(--accent);}
+  .row{display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;}
+  .pill{height:40px; padding:0 15px; border-radius:12px; font-family:var(--sans); font-size:13px; font-weight:600; display:inline-flex; align-items:center; gap:7px;}
+  .pill.solid{background:var(--accent); color:#fff;} .pill.solid:hover{background:var(--accent-deep);}
+  .pill.ghost{background:var(--mark); color:var(--ink);}
+  .stepper{display:flex; align-items:center; justify-content:space-between; padding:11px 4px; font-family:var(--sans); font-size:14.5px; color:var(--ink);}
+  .stepper .ctrls{display:flex; gap:6px;}
+  .stepper button{width:40px; height:36px; border-radius:10px; background:var(--mark); font-size:17px; font-weight:600; color:var(--ink);}
+  .chips{display:flex; gap:8px; flex-wrap:wrap;}
+  .chip{font-family:var(--sans); font-size:13px; font-weight:600; padding:9px 15px; border-radius:11px; background:var(--mark); color:var(--ink); border:2px solid transparent;}
+  .chip.sel{border-color:var(--accent); color:var(--accent);}
+</style>
+</head>
+<body>
+
+<header>
+  <button class="iconbtn" id="back" style="display:none">&lsaquo;</button>
+  <div id="title">Lucid Reader</div>
+  <button class="iconbtn aa" id="btn-appearance" style="display:none"><b>A</b><span>a</span></button>
+  <button class="iconbtn" id="btn-settings">&#9881;</button>
+</header>
+
+<section id="library">
+  <div class="lib-head">
+    <div><h1>Your Library</h1><div class="count" id="lib-count"></div></div>
+    <button class="addbtn" id="add-top">+ Add book</button>
+  </div>
+  <div class="shelf" id="shelf"></div>
+  <div class="empty" id="empty" style="display:none">
+    <div class="glyph"><b>L</b></div>
+    <h2>Your shelf is empty</h2>
+    <p>Add a book to read with open spacing, difficult words explained, tap-to-explain, and Apple Pencil notes.</p>
+    <button class="addbtn" id="add-empty" style="margin:0 auto;">+ Add your first book</button>
+    <div class="formats">TXT &nbsp;&middot;&nbsp; EPUB &nbsp;&middot;&nbsp; PDF</div>
+  </div>
+</section>
+
+<style id="bookcss"></style>
+<section id="reader-wrap"><article id="reader"></article></section>
+
+<div id="processing">
+  <div class="proc-card">
+    <div class="proc-cover" id="proc-cover"><b id="proc-cover-title"></b></div>
+    <div class="proc-title" id="proc-title"></div>
+    <div class="proc-msg" id="proc-msg">Finding difficult words across the whole book</div>
+    <div class="proc-bar"><i id="proc-fill"></i></div>
+    <div class="proc-count" id="proc-count"></div>
+    <div class="proc-acts" id="proc-acts"></div>
+  </div>
+</div>
+
+<div id="readbar">
+  <button class="bbtn" id="btn-notes">&#9776; Notes</button>
+  <button class="bbtn" id="btn-draw">&#9998; Draw</button>
+  <button class="bbtn" id="btn-addnote">+ Page</button>
+  <button class="bbtn" id="btn-delpage" style="display:none; color:#b5382b;">&#128465; Delete page</button>
+  <button class="pl" id="pagelbl" style="margin-left:auto;" title="Go to page">&ndash;</button>
+</div>
+
+<div id="drawbar">
+  <button class="tbtn" id="tool-pen">&#9999;</button>
+  <button class="tbtn" id="tool-hi">&#9646;</button>
+  <button class="tbtn" id="tool-erase">&#9003;</button>
+  <span class="sep"></span><span id="swatches"></span><span class="sep"></span>
+  <button class="fingerbtn" id="tool-finger" title="Draw with finger">&#128072;</button>
+  <button class="tbtn" id="undo">&#8630;</button>
+  <button class="tbtn" id="clearpage">&#128465;</button>
+  <span class="sep"></span><button class="donebtn" id="draw-done">Done</button>
+</div>
+
+<button class="sidenav" id="nav-prev" aria-label="Previous page">&lsaquo;</button>
+<button class="sidenav" id="nav-next" aria-label="Next page">&rsaquo;</button>
+<button id="explain-corner"><span class="ec-dot"></span>Explain</button>
+<div id="jump-back"></div>
+<div id="jumpbox">
+  <span class="jb-label">Go to page</span>
+  <input id="jump-input" type="number" inputmode="numeric" min="1" placeholder="#">
+  <button id="jump-go">Go</button>
+</div>
+
+<div id="scrim"></div>
+<div class="sheet" id="panel">
+  <div class="grip"></div>
+  <div class="sheet-head"><h3>Explanation</h3><button class="x" id="panel-close">&times;</button></div>
+  <div class="sheet-body"><div class="quote" id="panel-quote"></div><div class="answer" id="panel-answer"></div><div class="row" id="panel-acts"></div><div class="followup" id="panel-follow" style="display:none"><input class="field" id="follow-input" placeholder="Ask a follow-up question..." autocomplete="off"><button class="pill solid" id="follow-send">Ask</button></div></div>
+</div>
+
+<div class="sheet" id="notes">
+  <div class="grip"></div>
+  <div class="sheet-head"><h3>Your notes</h3><button class="x" id="notes-close">&times;</button></div>
+  <div class="sheet-body" id="notes-body"></div>
+</div>
+
+<div class="sheet" id="appearance">
+  <div class="grip"></div>
+  <div class="sheet-head"><h3>Appearance</h3><button class="x" id="appear-close">&times;</button></div>
+  <div class="sheet-body">
+    <div class="stepper"><span>Text size</span><div class="ctrls"><button id="fs-down">A&minus;</button><button id="fs-up">A+</button></div></div>
+    <div class="stepper"><span>Line spacing</span><div class="ctrls"><button id="ls-down">&#8722;</button><button id="ls-up">+</button></div></div>
+    <div class="lab">Theme</div>
+    <div class="chips" id="theme-chips">
+      <button class="chip" data-t="auto">Auto</button><button class="chip" data-t="paper">Paper</button>
+      <button class="chip" data-t="sepia">Sepia</button><button class="chip" data-t="night">Night</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet" id="settings">
+  <div class="grip"></div>
+  <div class="sheet-head"><h3>Settings</h3><button class="x" id="set-close">&times;</button></div>
+  <div class="sheet-body">
+    <div class="lab">Add a pre-made book</div>
+    <p class="hint">A word pack is a .json that Claude makes for you in your project chat: it holds the whole book plus a short meaning for every difficult word, processed end to end before you read. Add it here and the book lands on your shelf fully marked. No key, no internet, no hosting needed.</p>
+    <div class="row"><button class="pill solid" id="pack-import">Add a word pack</button>
+      <input type="file" id="pack-file" accept=".json,application/json" style="display:none"></div>
+
+    <div class="lab">Explain: AI provider (optional)</div>
+    <p class="hint">Powers the tap-to-Explain chat. Word packs do not need this. Your key is stored only on this device and is never put in backups. The AI needs the app opened from a web address, not a downloaded file.</p>
+    <select class="provsel" id="prov-select">
+      <option value="gemini">Google Gemini (free tier)</option>
+      <option value="openai">OpenAI (paid)</option>
+      <option value="anthropic">Anthropic Claude (paid)</option>
+      <option value="openrouter">OpenRouter (paid, many models)</option>
+    </select>
+    <input class="field" id="key-input" type="password" placeholder="Paste your API key" autocomplete="off" spellcheck="false" style="margin-top:10px;">
+    <input class="field" id="model-input" type="text" placeholder="Model (optional, leave blank for default)" autocomplete="off" spellcheck="false" style="margin-top:10px;">
+    <p class="hint" id="prov-hint"></p>
+    <div class="row"><button class="pill solid" id="key-test">Test connection</button><button class="pill ghost" id="key-save">Save</button><button class="pill ghost" id="key-clear">Remove key</button></div>
+    <div class="testresult" id="test-result"></div>
+
+    <div class="lab">Backup</div>
+    <p class="hint">Your whole library, notes, drawings, and reading places live on this device. Export a backup into Files or iCloud Drive, then Import it on another device.</p>
+    <div class="row"><button class="pill ghost" id="export-btn">Export backup</button><button class="pill ghost" id="import-btn">Import backup</button>
+      <input type="file" id="import-file" accept=".json,application/json" style="display:none"></div>
+  </div>
+</div>
+
+<div class="dropzone">Drop a book to add it</div>
+<input type="file" id="file" accept=".txt,.epub,.pdf,text/plain,application/epub+zip,application/pdf" style="display:none">
+
+<script>
+"use strict";
+if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+const $ = (id) => document.getElementById(id);
+
+const store = {
+  get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
+  set(k,v){ try { localStorage.setItem(k,v); return true; } catch(e){ return false; } },
+  del(k){ try { localStorage.removeItem(k); } catch(e){} },
+  keys(){ try { return Object.keys(localStorage); } catch(e){ return []; } },
+  getJSON(k,f){ const r=this.get(k); if(!r) return f; try { return JSON.parse(r); } catch(e){ return f; } },
+  setJSON(k,v){ return this.set(k, JSON.stringify(v)); }
+};
+const KEY_API = "lucid:key", KEY_PREFS = "lucid:prefs", KEY_AI = "lucid:ai";
+
+/* ---- book texts live in IndexedDB: localStorage caps at about 5MB, which a few books exceed ---- */
+const TEXTDB = (function(){
+  const DB="lucid-reader", TSTORE="texts", ISTORE="images", VER=2; let dbp=null;
+  function open(){
+    if (dbp) return dbp;
+    dbp = new Promise((res,rej)=>{
+      let req; try { req=indexedDB.open(DB,VER); } catch(e){ rej(e); return; }
+      req.onupgradeneeded=()=>{ const db=req.result;
+        if(!db.objectStoreNames.contains(TSTORE)) db.createObjectStore(TSTORE);
+        if(!db.objectStoreNames.contains(ISTORE)) db.createObjectStore(ISTORE); };
+      req.onsuccess=()=>res(req.result);
+      req.onerror=()=>rej(req.error);
+      req.onblocked=()=>rej(new Error("blocked"));
+    });
+    return dbp;
+  }
+  function tx(storeName, mode, fn){
+    return open().then(db=>new Promise((res,rej)=>{
+      const t=db.transaction(storeName,mode), s=t.objectStore(storeName);
+      let req; try { req=fn(s); } catch(e){ rej(e); return; }
+      t.oncomplete=()=>res(req?req.result:undefined);
+      t.onerror=()=>rej(t.error); t.onabort=()=>rej(t.error);
+    }));
+  }
+  return {
+    ok(){ try { return !!window.indexedDB; } catch(e){ return false; } },
+    get(id){ return tx(TSTORE,"readonly", s=>s.get(id)).catch(()=>null); },
+    set(id,v){ return tx(TSTORE,"readwrite", s=>s.put(v,id)).then(()=>true).catch(()=>false); },
+    del(id){ return tx(TSTORE,"readwrite", s=>s.delete(id)).catch(()=>{}); },
+    keys(){ return tx(TSTORE,"readonly", s=>s.getAllKeys()).then(k=>k||[]).catch(()=>[]); },
+    /* images are stored as one map per book: { "figure.jpg": "data:image/jpeg;base64,..." } */
+    getImgs(bookId){ return tx(ISTORE,"readonly", s=>s.get(bookId)).then(v=>v||null).catch(()=>null); },
+    setImgs(bookId,map){ return tx(ISTORE,"readwrite", s=>s.put(map,bookId)).then(()=>true).catch(()=>false); },
+    delImgs(bookId){ return tx(ISTORE,"readwrite", s=>s.delete(bookId)).catch(()=>{}); },
+    imgKeys(){ return tx(ISTORE,"readonly", s=>s.getAllKeys()).then(k=>k||[]).catch(()=>[]); }
+  };
+})();
+const TPFX = "lucid:text:";
+/* read a book's text from IndexedDB, falling back to any legacy localStorage copy */
+async function getText(id){
+  let t=null;
+  if (TEXTDB.ok()) t=await TEXTDB.get(id);
+  if (t==null) t=store.get(TPFX+id);
+  return t;
+}
+/* write a book's text, preferring IndexedDB and only using localStorage if that fails */
+async function putText(id, text){
+  if (TEXTDB.ok() && await TEXTDB.set(id, text)){ store.del(TPFX+id); return true; }
+  return store.set(TPFX+id, text);
+}
+async function delText(id){ if (TEXTDB.ok()) await TEXTDB.del(id); store.del(TPFX+id); }
+/* one-time move of existing books out of localStorage, which frees that space immediately */
+async function migrateTexts(){
+  if (!TEXTDB.ok()) return 0;
+  let n=0;
+  for (const k of store.keys().filter(k=>k.indexOf(TPFX)===0)){
+    const v=store.get(k); if (v==null){ store.del(k); continue; }
+    if (await TEXTDB.set(k.slice(TPFX.length), v)){ store.del(k); n++; }
+  }
+  return n;
+}
+function hashId(s){ let h=5381; for(let i=0;i<s.length;i++){ h=(((h<<5)+h) ^ s.charCodeAt(i)) >>> 0; } return "b"+h.toString(36); }
+
+/* ---- AI provider config (keys stay on device, never in backups) ---- */
+function aiCfg(){ const c=store.getJSON(KEY_AI, null); if (c && c.keys) return c; return { provider:"gemini", keys:{}, models:{} }; }
+function saveAiCfg(c){ store.setJSON(KEY_AI, c); }
+function aiProvider(){ return aiCfg().provider || "gemini"; }
+function aiKey(p){ const c=aiCfg(); return (c.keys && c.keys[p]) || ""; }
+function aiModel(p){ const c=aiCfg(); return (c.models && c.models[p]) || ""; }
+const hasKey = () => !!aiKey(aiProvider());
+/* one-time migration: an older single Gemini key becomes the gemini provider key */
+(function migrateKey(){ const old=store.get(KEY_API); const c=store.getJSON(KEY_AI, null);
+  if (old && (!c || !c.keys || !c.keys.gemini)){ const cfg=c||{provider:"gemini",keys:{},models:{}}; cfg.keys=cfg.keys||{}; cfg.keys.gemini=old; cfg.provider=cfg.provider||"gemini"; saveAiCfg(cfg); store.del(KEY_API); } })();
+
+const prefs = Object.assign({ fs:19, ls:1.62, theme:"auto" }, store.getJSON(KEY_PREFS, {}));
+/* line spacing above 2.2 only existed to make room for the old over-the-word meanings */
+if (!(prefs.ls>=1.2 && prefs.ls<=2.2)) prefs.ls=1.62;
+function applyPrefs(){ document.documentElement.style.setProperty("--fs", prefs.fs+"px"); document.documentElement.style.setProperty("--ls", prefs.ls);
+  if (prefs.theme==="auto") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme", prefs.theme); }
+function savePrefs(){ store.setJSON(KEY_PREFS, prefs); }
+applyPrefs();
+
+const state = {
+  id:null, title:"", leaves:[], idx:0, ink:{}, noteSeq:0,
+  dict:[], dictSet:null, processed:false, procIndex:0, blocks:[],
+  mode:"read", tool:"pen", color:"#1f6f6b", COLORS:["#2c2620","#1f6f6b","#c0392b","#d98a00","#2f6fd0","#ffffff"],
+  libEntry:null, aiBlocked:false, jobId:0
+};
+
+/* ===== AI engine (optional live Explain + word finding) ===== */
+const GEMINI_FALLBACK = ["gemini-flash-latest","gemini-2.5-flash","gemini-2.0-flash","gemini-flash-lite-latest","gemini-2.5-flash-lite","gemini-1.5-flash"];
+const WORD_SCHEMA = { type:"ARRAY", items:{ type:"OBJECT", properties:{ phrase:{type:"STRING"}, meaning:{type:"STRING"} }, required:["phrase","meaning"] } };
+const WORD_SYS =
+  "You help a reader through a difficult book. You will be given a passage. " +
+  "List the single words in it that a thoughtful general reader would likely not know or find hard: rare, archaic, literary, technical, or foreign words. " +
+  "Single words only, never multi-word phrases. Skip ordinary everyday words and skip proper names. " +
+  "For each give a very short plain meaning of 1 to 4 words that fits this context. Copy each word exactly as it appears. " +
+  "Return only a JSON array of objects with keys phrase and meaning, where phrase is the single word. If none qualify, return [].";
+const EXPLAIN_SYS =
+  "You help a reader understand a difficult book. The reader selected a passage and wants it explained. " +
+  "Explain plainly what it means in a few clear sentences. Unpack any allusion, metaphor, archaic word, or tangled syntax. Be warm and concise. Plain prose, no bullet points, no preamble.";
+
+/* messages: array of {role:"user"|"assistant", text}. opts: {maxTokens, json, schema} */
+async function callAI(system, messages, opts){
+  opts = opts || {};
+  const provider = aiProvider(); const key = aiKey(provider);
+  if (!key) throw new Error("nokey");
+  if (provider==="gemini") return await callGeminiP(system, messages, opts, key);
+  if (provider==="anthropic") return await callAnthropicP(system, messages, opts, key);
+  return await callOpenAIish(provider, system, messages, opts, key);
+}
+async function errText(res){ let d=""; try { const j=await res.json(); d=(j.error&&(j.error.message||j.error.type||j.error))||j.message||""; if (typeof d!=="string") d=JSON.stringify(d); } catch(e){ try { d=(await res.text()).slice(0,180); } catch(_){} } return d; }
+const TRANSIENT = new Set([429,500,502,503,504]);   // temporary server-side conditions worth retrying
+async function fetchRetry(url, opts, tries){
+  tries = tries||3; let last=null;
+  for (let i=0;i<tries;i++){
+    let res;
+    try { res=await fetch(url,opts); }
+    catch(e){ if(i<tries-1){ await sleep(600*(i+1)); continue; } throw e; }
+    if (res.ok || !TRANSIENT.has(res.status) || i===tries-1) return res;
+    last=res; await sleep(800*(i+1));    // brief backoff, then retry the same endpoint
+  }
+  return last;
+}
+function busyMsg(label, lastErr){
+  const m=/\b(429|500|502|503|504)\b/.exec(lastErr||"");
+  if (m || /overload|high demand|unavailable|try again/i.test(lastErr||""))
+    return label+" is busy right now"+(m?" ("+m[1]+")":"")+". Wait a few seconds and tap Explain again.";
+  return lastErr || (label+" could not answer.");
+}
+async function callGeminiP(system, messages, opts, key){
+  const chosen=aiModel("gemini"); const models=chosen?[chosen].concat(GEMINI_FALLBACK):GEMINI_FALLBACK;
+  const contents = messages.map(m=>({ role:m.role==="assistant"?"model":"user", parts:[{text:m.text}] }));
+  const gen = { maxOutputTokens:opts.maxTokens||1024, temperature:0.3 };
+  if (opts.json){ gen.responseMimeType="application/json"; if (opts.schema) gen.responseSchema=opts.schema; }
+  let lastErr="";
+  for (const model of models){
+    const g = Object.assign({}, gen);
+    if (/gemini-(2\.5|3)/.test(model) || model.indexOf("flash-latest")>-1) g.thinkingConfig={ thinkingBudget:0 }; /* spend the budget on the answer, not hidden reasoning */
+    const body = { system_instruction:{parts:[{text:system}]}, contents, generationConfig:g };
+    const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent";
+    let res; try { res=await fetchRetry(url,{ method:"POST", headers:{ "content-type":"application/json", "x-goog-api-key":key }, body:JSON.stringify(body) },3); }
+    catch(e){ throw new Error("Could not reach Google. Check the connection, or that the page is served over https."); }
+    if (res.ok){ const data=await res.json(); const c=data.candidates&&data.candidates[0];
+      const txt=(c&&c.content&&c.content.parts)?c.content.parts.map(p=>p.text||"").join("").trim():"";
+      if (txt) return txt;
+      const fr=c&&c.finishReason;
+      if (fr==="MAX_TOKENS") throw new Error("Gemini ran out of its token budget before replying. Try a shorter selection or a different model.");
+      if (fr==="SAFETY"||fr==="PROHIBITED_CONTENT"||fr==="RECITATION") throw new Error("Gemini declined to answer for that text ("+fr+"). Try a different passage.");
+      return ""; }
+    const st=res.status; const d=await errText(res); lastErr="Gemini "+st+(d?": "+d:"");
+    if (st===404 || TRANSIENT.has(st)){ continue; } /* retired name or busy: try the next model */
+    throw new Error(lastErr);
+  }
+  throw new Error(busyMsg("Gemini", lastErr));
+}
+async function callOpenAIish(provider, system, messages, opts, key){
+  const url = provider==="openrouter" ? "https://openrouter.ai/api/v1/chat/completions" : "https://api.openai.com/v1/chat/completions";
+  const model = aiModel(provider) || (provider==="openrouter" ? "openai/gpt-4o-mini" : "gpt-4o-mini");
+  const msgs = [{role:"system",content:system}].concat(messages.map(m=>({role:m.role,content:m.text})));
+  const body = { model, messages:msgs, max_tokens:opts.maxTokens||1024, temperature:0.3 };
+  if (opts.json) body.response_format={type:"json_object"};
+  const headers = { "content-type":"application/json", "authorization":"Bearer "+key };
+  if (provider==="openrouter"){ headers["HTTP-Referer"]=location.origin; headers["X-Title"]="Lucid Reader"; }
+  const label = provider==="openrouter"?"OpenRouter":"OpenAI";
+  let res; try { res=await fetchRetry(url,{ method:"POST", headers, body:JSON.stringify(body) },3); }
+  catch(e){ throw new Error("Could not reach "+label+". Check the connection."); }
+  if (!res.ok){ const d=await errText(res); const msg=label+" "+res.status+(d?": "+d:""); throw new Error(TRANSIENT.has(res.status)?busyMsg(label,msg):msg); }
+  const data=await res.json(); const c=data.choices&&data.choices[0]; return (c&&c.message&&c.message.content||"").trim();
+}
+async function callAnthropicP(system, messages, opts, key){
+  const model = aiModel("anthropic") || "claude-sonnet-5";
+  const msgs = messages.map(m=>({ role:m.role==="assistant"?"assistant":"user", content:m.text }));
+  const body = { model, max_tokens:opts.maxTokens||1024, system, messages:msgs };
+  let res; try { res=await fetchRetry("https://api.anthropic.com/v1/messages",{ method:"POST",
+    headers:{ "content-type":"application/json", "x-api-key":key, "anthropic-version":"2023-06-01", "anthropic-dangerous-direct-browser-access":"true" },
+    body:JSON.stringify(body) },3); }
+  catch(e){ throw new Error("Could not reach Anthropic. Check the connection."); }
+  if (!res.ok){ const d=await errText(res); const msg="Anthropic "+res.status+(d?": "+d:""); throw new Error(TRANSIENT.has(res.status)?busyMsg("Anthropic",msg):msg); }
+  const data=await res.json(); return ((data.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("")).trim();
+}
+function parseWords(txt){
+  let s=(txt||"").trim().replace(/^```(json)?/i,"").replace(/```$/i,"").trim();
+  const a=s.indexOf("["), b=s.lastIndexOf("]"); if (a===-1||b===-1) return [];
+  try { const arr=JSON.parse(s.slice(a,b+1)); if (Array.isArray(arr)) return arr.filter(o=>o&&typeof o.phrase==="string"&&typeof o.meaning==="string"&&o.phrase.trim()); } catch(e){}
+  return [];
+}
+
+/* ===== file reading ===== */
+async function readFile(file){
+  const n=(file.name||"").toLowerCase();
+  if (n.endsWith(".txt")||file.type==="text/plain") return await file.text();
+  if (n.endsWith(".epub")||file.type==="application/epub+zip"){ if(!window.JSZip) throw new Error("EPUB reader did not load. Reload and try again."); return await readEpub(file); }
+  if (n.endsWith(".pdf")||file.type==="application/pdf"){ if(!window.pdfjsLib) throw new Error("PDF reader did not load. Reload and try again."); return await readPdf(file); }
+  return await file.text();
+}
+async function readEpub(file){
+  const zip=await JSZip.loadAsync(file); let order=[];
+  try {
+    const cdoc=new DOMParser().parseFromString(await zip.file("META-INF/container.xml").async("string"),"application/xml");
+    const opfPath=cdoc.querySelector("rootfile").getAttribute("full-path");
+    const opfDir=opfPath.includes("/")?opfPath.slice(0,opfPath.lastIndexOf("/")+1):"";
+    const odoc=new DOMParser().parseFromString(await zip.file(opfPath).async("string"),"application/xml");
+    const man={}; odoc.querySelectorAll("manifest > item").forEach(it=>man[it.getAttribute("id")]=it.getAttribute("href"));
+    odoc.querySelectorAll("spine > itemref").forEach(ref=>{ const h=man[ref.getAttribute("idref")]; if(h) order.push(decodeURIComponent(opfDir+h)); });
+  } catch(e){ order=[]; }
+  if (!order.length){ zip.forEach(p=>{ if(/\.x?html?$/i.test(p)) order.push(p); }); order.sort(); }
+  const parts=[]; for (const p of order){ const f=zip.file(p); if(f) parts.push(htmlToText(await f.async("string"))); }
+  return parts.join("\n\n");
+}
+function htmlToText(html){
+  const doc=new DOMParser().parseFromString(html,"text/html"); doc.querySelectorAll("script,style").forEach(e=>e.remove());
+  let b=doc.body?doc.body.innerHTML:html; b=b.replace(/<\s*br\s*\/?>/gi,"\n").replace(/<\/(p|div|h[1-6]|li|tr|section|article|blockquote|figcaption)>/gi,"\n");
+  const t=document.createElement("div"); t.innerHTML=b; return t.textContent||"";
+}
+async function readPdf(file){
+  const pdf=await pdfjsLib.getDocument({ data:await file.arrayBuffer() }).promise; const out=[];
+  for (let p=1;p<=pdf.numPages;p++){ const c=await (await pdf.getPage(p)).getTextContent(); const lines={};
+    c.items.forEach(it=>{ if(!it.str) return; const y=Math.round(it.transform[5]); (lines[y]=lines[y]||[]).push({ x:it.transform[4], s:it.str }); });
+    const ys=Object.keys(lines).map(Number).sort((a,b)=>b-a); out.push(ys.map(y=>lines[y].sort((a,b)=>a.x-b.x).map(o=>o.s).join("")).join("\n")); }
+  return out.join("\n\n");
+}
+function cleanText(t){ return t.replace(/\r\n?/g,"\n").replace(/\u00a0/g," ").replace(/[ \t]+\n/g,"\n").replace(/[ \t]{2,}/g," ").replace(/\n{3,}/g,"\n\n").trim(); }
+/* Pages are measured against the real rendered layout so a page never scrolls, and so that
+   figures (whose height cannot be guessed from character counts) paginate correctly.
+   The result is cached per book and layout, so the cost is paid once. */
+let pageLimit = 1700;
+function layoutSig(){ return [prefs.fs, prefs.ls, Math.round(window.innerWidth), Math.round(window.innerHeight)].join("x"); }
+const FOOT_RESERVE = 112;      /* fixed band for the glossary strip, so page height is constant */
+function availHeight(){
+  const r=$("reader"); if(!r) return 600;
+  const cs=getComputedStyle(r);
+  const padT=parseFloat(cs.paddingTop)||0, padB=parseFloat(cs.paddingBottom)||0;
+  return Math.max(160, window.innerHeight - padT - padB - FOOT_RESERVE - 4);
+}
+/* Pages are measured against the real rendered layout, block by block, so a page never
+   scrolls. Text blocks longer than a page are split on word boundaries. */
+function measurePages(doc, words){
+  const reader=$("reader"); if(!reader) return [[{bi:0}]];
+  const avail=availHeight();
+  const host=document.createElement("div");
+  host.className="page-inner";
+  host.style.cssText="position:absolute;left:-99999px;top:0;visibility:hidden;";
+  reader.appendChild(host);
+  const wrap=document.createElement("div"); wrap.className="bk"; host.appendChild(wrap);
+  const trunc=n=>{ while(wrap.children.length>n) wrap.removeChild(wrap.lastChild); };
+  const push=html=>{ wrap.insertAdjacentHTML("beforeend", html); };
+  const clear=()=>{ wrap.innerHTML=""; };
+  const fitsNow=()=> host.scrollHeight<=avail;
+  const pages=[]; let cur=[];
+  try {
+    for (let bi=0; bi<doc.length; bi++){
+      const b=doc[bi];
+      if (b.br && cur.length){ pages.push(cur); cur=[]; clear(); }   /* new section, new page */
+      const n=wrap.children.length;
+      push(renderBlock(b, words, true));
+      if (fitsNow()){ cur.push({bi}); continue; }
+      trunc(n);                                        /* this block does not fit here */
+      if (cur.length){
+        /* keep-with-next: never leave a heading stranded at the foot of a page */
+        let back=0;
+        while (cur.length-back>1 && isHeadingBlock(doc[cur[cur.length-1-back].bi])) back++;
+        if (back){
+          const rewind=cur[cur.length-back].bi;
+          cur=cur.slice(0, cur.length-back);
+          pages.push(cur); cur=[]; clear();
+          bi=rewind-1; continue;
+        }
+        pages.push(cur); cur=[]; clear();
+      }
+      push(renderBlock(b, words, true));
+      if (fitsNow()){ cur=[{bi}]; continue; }
+      /* the block alone is taller than a page */
+      const flat = stripTags(b.t==null?"":b.t);
+      if (!flat.length){ cur=[{bi}]; continue; }        /* an oversized figure: CSS caps its height */
+      clear();
+      let consumed=0;
+      while (consumed < flat.length){
+        let lo=1, hi=flat.length-consumed, best=1;
+        while (lo<=hi){ const mid=(lo+hi)>>1;
+          clear(); push(renderBlock({k:b.k, t:sliceRich(b.t, consumed, consumed+mid), ni:1}, words, true));
+          if (fitsNow()){ best=mid; lo=mid+1; } else hi=mid-1; }
+        let cut=best;
+        if (consumed+cut < flat.length){
+          const sp=flat.lastIndexOf(" ", consumed+cut);
+          if (sp>consumed+1) cut=sp-consumed;
+        }
+        pages.push([{bi, s:consumed, e:consumed+cut}]);
+        consumed += cut;
+        while (flat.charAt(consumed)===" ") consumed++;
+      }
+      clear(); cur=[];
+    }
+  } catch(e){}
+  if (cur.length) pages.push(cur);
+  host.remove();
+  return pages.length?pages:[[{bi:0}]];
+}
+/* a stable offset for each page, used to keep ink attached across repagination */
+function pageOffset(doc, items, cum){
+  if (!items.length) return 0;
+  const it=items[0];
+  return (cum[it.bi]||0) + (it.s||0);
+}
+function cumOffsets(doc){
+  const cum=new Array(doc.length); let n=0;
+  for (let i=0;i<doc.length;i++){ cum[i]=n; n += stripTags(doc[i].t==null?"":doc[i].t).length + 1; }
+  return cum;
+}
+function paginateFitted(doc, words, bookId){
+  const sig=layoutSig();
+  if (bookId){
+    const c=store.getJSON("lucid:pg:"+bookId, null);
+    if (c && c.sig===sig && Array.isArray(c.pages) && c.pages.length) return c.pages;
+  }
+  const pages=measurePages(doc, words);
+  const plausible = pages.length>1 || doc.length<=3;
+  if (!plausible) return doc.map((b,i)=>[{bi:i}]);   /* measuring failed: one block per page */
+  if (bookId){ try { store.setJSON("lucid:pg:"+bookId, {sig, pages}); } catch(e){} }
+  return pages;
+}
+function nearestLeaf(leaves, off){
+  let best=null, bd=Infinity;
+  for (const l of leaves){ if(l.type!=="text") continue; const d=Math.abs((l.off||0)-off); if(d<bd){ bd=d; best=l; } }
+  return best;
+}
+function buildBlocks(text, limit){ const lines=text.split("\n"), blocks=[]; let cur="";
+  for (const line of lines){ if (cur.length && cur.length+line.length+1>limit){ blocks.push(cur); cur=""; } cur+=(cur?"\n":"")+line; }
+  if (cur.length) blocks.push(cur); return blocks.length?blocks:[""]; }
+
+/* ===== rendering with word-boundary matching ===== */
+function escapeHtml(s){ return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;"); }
+function escBreak(s){ return escapeHtml(s).replace(/\n\n/g,'\n<span class="blank"></span>\n').replace(/\n/g,"<br>"); }
+function isWordChar(c){ return /[A-Za-z0-9\u00C0-\u024F\u2019']/.test(c); }
+let _sortSrc=null, _sortCache=null;
+function sortedDict(words){
+  if (words===_sortSrc && _sortCache) return _sortCache;
+  _sortSrc=words; _sortCache=[...(words||[])].sort((a,b)=>b.phrase.length-a.phrase.length);
+  return _sortCache;
+}
+function computeRanges(text, words){
+  const lower=text.toLowerCase(), claimed=[];
+  const sorted=sortedDict(words);
+  for (const it of sorted){
+    const p=(it.phrase||"").toLowerCase().trim(), m=(it.meaning||"").trim(); if(!p||!m) continue;
+    let from=0, idx;
+    while ((idx=lower.indexOf(p,from))!==-1){
+      const end=idx+p.length;
+      const before = idx>0 ? text[idx-1] : " ", after = end<text.length ? text[end] : " ";
+      const boundary = !isWordChar(before) && !isWordChar(after);
+      const overlap = claimed.some(c=> idx<c.end && end>c.start);
+      if (boundary && !overlap){ claimed.push({start:idx,end,meaning:m}); break; }
+      from=idx+1;
+    }
+  }
+  claimed.sort((a,b)=>a.start-b.start); return claimed;
+}
+/* ===== book rendering =====
+   Glosses are marked with a dotted underline only, which costs no layout space, and the
+   meanings are listed in a footer strip. Nothing is injected into the line box, so the text
+   flows exactly as a plain ebook reader would show it. */
+let curImages = null;          /* { "name.jpg": {src,w,h} } for the open book */
+let footHits = [];             /* glosses found while rendering the current page */
+
+function allowInline(t){ return escapeHtml(t); }
+/* Inject dotted gloss marks into the publisher's own markup without touching any tag.
+   Glosses are skipped while measuring because a dotted underline changes no geometry. */
+function markHtml(html, words, measure){
+  if (measure) return html;
+  const parts=String(html).split(/(<[^>]*>)/);
+  let inHead=0;
+  for (let i=0;i<parts.length;i++){
+    const seg=parts[i];
+    if (seg.charAt(0)==="<"){
+      const m=/^<\/?\s*(h1|h2|h3|h4|h5|h6)\b/i.exec(seg);
+      if (m) inHead += seg.charAt(1)==="/" ? -1 : 1;
+      continue;
+    }
+    if (!seg || inHead>0) continue;
+    parts[i]=markGlosses(seg, words);
+  }
+  return parts.join("");
+}
+function markGlosses(text, words){
+  const ranges=computeRanges(text, words);
+  if (!ranges.length) return escapeHtml(text);
+  let html="", pos=0;
+  for (const r of ranges){
+    html += escapeHtml(text.slice(pos, r.start));
+    const w=text.slice(r.start, r.end);
+    html += '<span class="gl">'+escapeHtml(w)+'</span>';
+    footHits.push({word:w, meaning:r.meaning});
+    pos=r.end;
+  }
+  return html + escapeHtml(text.slice(pos));
+}
+function stripTags(s){ return (s||"").replace(/<[^>]+>/g,""); }
+/* stored payload is {css, blocks:[{h,br}]}; older formats still load */
+function parseStored(stored){
+  if (typeof stored==="string" && stored.trimStart().charAt(0)==="{"){
+    try { const o=JSON.parse(stored);
+      if (o && Array.isArray(o.blocks)) return {css:o.css||"", blocks:o.blocks}; } catch(e){}
+  }
+  if (typeof stored==="string" && stored.trimStart().charAt(0)==="["){
+    try { const arr=JSON.parse(stored);
+      if (Array.isArray(arr)) return {css:"", blocks:arr.map(b=>({h:blockToHtml(b), br:b.br}))}; } catch(e){}
+  }
+  const esc=t=>t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  return {css:"", blocks:String(stored||"").split(/\n{2,}/).map(t=>t.trim()).filter(Boolean)
+            .map(t=>({h:"<p>"+esc(t)+"</p>"}))};
+}
+function blockToHtml(b){
+  if (b.h) return b.h;
+  const t=b.t==null?"":b.t;
+  if (b.k==="hr") return "<hr>";
+  if (b.k==="h1"||b.k==="h2"||b.k==="h3") return "<"+b.k+">"+t+"</"+b.k+">";
+  if (b.k==="quote") return "<blockquote>"+t+"</blockquote>";
+  if (b.k==="li") return "<ul><li>"+t+"</li></ul>";
+  return "<p>"+t+"</p>";
+}
+function docPlain(doc){ return doc.map(b=>stripTags(b.h||"")).join("\n\n"); }
+function docToStored(doc, css){ return JSON.stringify({css:css||"", blocks:doc}); }
+function leafText(leaf){
+  if (!leaf) return "";
+  if (leaf.type!=="text") return leaf.text||"";
+  const doc=state.doc||[];
+  return (leaf.items||[]).map(it=>{ const b=doc[it.bi]; if(!b) return "";
+    const t=stripTags(b.h||"");
+    return (it.s!=null)? t.slice(it.s,it.e) : t; }).filter(Boolean).join("\n\n");
+}
+function sliceRich(t, s, e){
+  const plain=stripTags(t);
+  if (s<=0 && e>=plain.length) return t;
+  let out="", pi=0, i=0, open=[];
+  while (i<t.length){
+    if (t.charAt(i)==="<"){
+      const close=t.indexOf(">", i);
+      if (close===-1) break;
+      const tag=t.slice(i, close+1);
+      const name=(tag.match(/^<\/?(\w+)/)||[])[1];
+      if (pi>s && pi<=e) out+=tag;
+      if (tag.charAt(1)==="/") open.pop(); else if(name && !tag.endsWith("/>")) open.push(name);
+      i=close+1; continue;
+    }
+    if (pi>=s && pi<e){
+      if (!out && open.length) out = open.map(n=>"<"+n+">").join("")+out;
+      out += t.charAt(i);
+    }
+    pi++; i++;
+    if (pi>=e) break;
+  }
+  return out;
+}
+const FOOT_BUDGET = 250;
+function footerHtml(){
+  if (!footHits.length) return "";
+  const seen=new Set(), parts=[];
+  for (const h of footHits){
+    const k=h.word.toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    parts.push("<b>"+escapeHtml(h.word)+"</b> "+escapeHtml(h.meaning));
+  }
+  const shown=[]; let used=0;
+  for (const part of parts){
+    const len=part.replace(/<[^>]+>/g,"").length+3;
+    if (shown.length && used+len>FOOT_BUDGET) break;
+    shown.push(part); used+=len;
+  }
+  const extra=parts.length-shown.length;
+  let html=shown.join('<span class="sep">&middot;</span>');
+  if (extra>0) html+='<span class="sep">&middot;</span><i>+'+extra+' more</i>';
+  return html;
+}
+function isHeadingBlock(b){ return !!b && /^\s*<(h[1-6])\b/i.test(b.h||""); }
+function renderBlock(b, words, measure){
+  if (!b) return "";
+  return markHtml(b.h||"", words, measure);
+}
+function renderItems(doc, items, words, measure){
+  footHits=[];
+  let html='<div class="bk">';
+  for (const it of items){
+    const b=doc[it.bi]; if(!b) continue;
+    if (it.s!=null){ html += markHtml(sliceRich(b.h||"", it.s, it.e), words, measure); }
+    else html += renderBlock(b, words, measure);
+  }
+  return html+"</div>";
+}
+function addWords(arr){
+  if (!state.dictSet) state.dictSet=new Set(); let grew=false;
+  (arr||[]).forEach(o=>{ if(!o||typeof o.phrase!=="string"||typeof o.meaning!=="string") return;
+    const phrase=o.phrase.trim(), meaning=o.meaning.trim(); if(!phrase||!meaning) return;
+    const k=phrase.toLowerCase(); if (state.dictSet.has(k)) return; state.dictSet.add(k); state.dict.push({phrase,meaning}); grew=true; });
+  return grew;
+}
+
+/* ===== library ===== */
+function loadLib(){ return store.getJSON("lucid:lib", []); }
+function saveLib(lib){ store.setJSON("lucid:lib", lib); }
+function relTime(ts){ if(!ts) return ""; const s=(Date.now()-ts)/1000; if(s<60)return"just now"; const m=s/60; if(m<60)return Math.floor(m)+"m ago"; const h=m/60; if(h<24)return Math.floor(h)+"h ago"; const d=h/24; if(d<7)return Math.floor(d)+"d ago"; return new Date(ts).toLocaleDateString(); }
+function coverBg(seed){ let h=0; for(const c of seed) h=(h*31+c.charCodeAt(0))%360; return "linear-gradient(150deg, hsl("+h+" 42% 42%), hsl("+((h+38)%360)+" 48% 28%))"; }
+function renderShelf(){
+  const lib=loadLib().sort((a,b)=>(b.lastOpenedAt||0)-(a.lastOpenedAt||0)); const shelf=$("shelf");
+  $("lib-count").textContent = lib.length ? (lib.length+(lib.length===1?" book":" books")) : "";
+  $("empty").style.display = lib.length?"none":"block"; $("add-top").style.display = lib.length?"inline-flex":"none";
+  shelf.innerHTML="";
+  lib.forEach(b=>{
+    const card=document.createElement("div"); card.className="card";
+    const pct=b.pages?Math.round(((b.pos||0)+1)/b.pages*100):0;
+    card.innerHTML='<button class="del" title="Remove">&#128465;</button>'+
+      '<div class="cover" style="background:'+coverBg(b.id+b.title)+'"><span class="fmt">'+(b.format||"").toUpperCase()+'</span><div class="ctitle">'+escapeHtml(b.title)+'</div>'+
+      (b.processed?'<span class="badge-ready">WORDS READY</span>':'')+'</div>'+
+      '<div class="meta"><div class="row1"><span>'+(b.pages||0)+' pages</span>'+
+      (b.noteCount?'<span class="notes">'+b.noteCount+' note'+(b.noteCount===1?'':'s')+'</span>':'<span>'+relTime(b.lastOpenedAt)+'</span>')+
+      '</div><div class="pbar"><i style="width:'+pct+'%"></i></div></div>';
+    card.addEventListener("click",()=>openBook(b.id));
+    card.querySelector(".del").addEventListener("click",e=>{ e.stopPropagation(); if (confirm('Remove "'+b.title+'" and its notes from your library?')) deleteBook(b.id); });
+    shelf.appendChild(card);
+  });
+}
+async function deleteBook(id){ await delText(id); if(TEXTDB.ok()) await TEXTDB.delImgs(id); store.del("lucid:state:"+id); store.del("lucid:pg:"+id); saveLib(loadLib().filter(b=>b.id!==id)); renderShelf(); }
+
+/* ===== per-book persistence ===== */
+let saveTimer=null;
+function scheduleSave(){ clearTimeout(saveTimer); saveTimer=setTimeout(saveBookState,600); }
+function saveBookState(){
+  if (!state.id) return; const ink={};
+  for (const id in state.ink){ if (state.ink[id]&&state.ink[id].length) ink[id]=state.ink[id].map(s=>({t:s.tool,c:s.color,w:s.size,p:s.pts.map(pt=>[Math.round(pt.x),Math.round(pt.y),Math.round(pt.p*100)/100])})); }
+  const offs={}; state.leaves.forEach(l=>{ if(l.type==="text") offs[l.id]=l.off||0; });
+  store.setJSON("lucid:state:"+state.id, { pos:state.idx,
+    order:state.leaves.map(l=>l.type==="text"?{ty:"t",id:l.id,off:l.off||0}:{ty:"n",id:l.id,text:l.text,after:(l.afterOff||0)}),
+    offs, ink, dict:state.dict, processed:state.processed, procIndex:state.procIndex });
+  if (state.libEntry){ state.libEntry.pos=state.idx; state.libEntry.noteCount=state.leaves.filter(l=>l.type==="note").length;
+    state.libEntry.processed=state.processed; state.libEntry.lastOpenedAt=Date.now();
+    const lib=loadLib(); const i=lib.findIndex(b=>b.id===state.id); if(i>-1){ lib[i]=state.libEntry; saveLib(lib); } }
+}
+
+/* ===== open / begin a book ===== */
+async function openBook(id){
+  const lib=loadLib(); const entry=lib.find(b=>b.id===id); if(!entry) return;
+  const text=await getText(id);
+  if (text==null){ alert("This book's text is no longer stored on this device. Add the file again to restore it."); return; }
+  curImages = (TEXTDB.ok() ? await TEXTDB.getImgs(id) : null) || null;
+  beginBook(id, entry, text);
+}
+function beginBook(id, entry, text){
+  state.id=id; state.title=entry.title; state.libEntry=entry; state.ink={}; state.noteSeq=0; state.aiBlocked=false;
+  state.dict=[]; state.dictSet=new Set(); state.processed=false; state.procIndex=0; state.jobId++;
+  const payload = parseStored(text);
+  state.doc = payload.blocks;
+  $("bookcss").textContent = payload.css || "";
+  state.text = docPlain(state.doc);
+  state.blocks = buildBlocks(state.text, 8000);
+  state.leaves=[]; state.idx=0;
+
+  const saved=store.getJSON("lucid:state:"+id, null);
+  if (saved && Array.isArray(saved.dict)) addWords(saved.dict);
+  /* the reader must be on screen before measuring: a hidden element reports zero height */
+  showView("reader"); $("title").textContent=entry.title;
+  const cum=cumOffsets(state.doc);
+  const pages=paginateFitted(state.doc, state.dict, id);
+  const textLeaves=pages.map(items=>{ const off=pageOffset(state.doc, items, cum);
+    return {type:"text", id:"t"+off, off, items}; });
+  if (saved){
+    const byId={}; textLeaves.forEach(l=>byId[l.id]=l); const leaves=[];
+    let lastOff=0;
+    (saved.order||[]).forEach(o=>{
+      if (o.ty==="t"){
+        /* older saves used sequential ids (t0, t1) at a fixed 1700 chars per page */
+        let leaf=byId[o.id];
+        if (!leaf){ const legacy=/^t(\d+)$/.test(o.id||"") ? parseInt(o.id.slice(1),10) : null;
+          const off=(o.off!=null)?o.off:(legacy!=null?legacy*1700:null);
+          if (off!=null){ const near=nearestLeaf(textLeaves,off); if(near&&byId[near.id]) leaf=near; } }
+        if (leaf){ leaves.push(leaf); delete byId[leaf.id]; lastOff=leaf.off||0; }
+      } else if (o.ty==="n"){
+        leaves.push({type:"note", id:o.id, text:o.text||"", afterOff:(o.after!=null?o.after:lastOff)});
+        const num=parseInt((o.id||"n0").slice(1),10); if(num>state.noteSeq) state.noteSeq=num;
+      } });
+    textLeaves.forEach(l=>{ if(byId[l.id]) leaves.push(l); });
+    state.leaves=leaves.length?leaves:textLeaves;
+    /* ink: note pages keep their own key; text-page ink moves to the page nearest its old offset */
+    const ink=saved.ink||{};
+    for (const lid in ink){
+      const strokes=ink[lid].map(s=>({tool:s.t,color:s.c,size:s.w,pts:s.p.map(a=>({x:a[0],y:a[1],p:a[2]}))}));
+      if (lid.charAt(0)==="n"){ state.ink[lid]=(state.ink[lid]||[]).concat(strokes); continue; }
+      let key=lid;
+      if (!byIdHas(textLeaves,lid)){
+        const legacy=/^t(\d+)$/.test(lid)?parseInt(lid.slice(1),10):null;
+        const off=(saved.offs&&saved.offs[lid]!=null)?saved.offs[lid]:(legacy!=null?legacy*1700:null);
+        const near=(off!=null)?nearestLeaf(textLeaves,off):null;
+        if (near) key=near.id; else continue;
+      }
+      state.ink[key]=(state.ink[key]||[]).concat(strokes);
+    }
+    state.processed=!!saved.processed; state.procIndex=saved.procIndex||0;
+    state.idx=Math.min(saved.pos||0, state.leaves.length-1);
+  } else { state.leaves=textLeaves; state.idx=0; }
+
+  entry.pages=textLeaves.length; entry.lastOpenedAt=Date.now();
+  { const lib=loadLib(); const i=lib.findIndex(b=>b.id===id); if(i>-1){ lib[i]=entry; saveLib(lib); } }
+
+  renderLeaf();
+
+  if (state.processed || state.dict.length && state.procIndex>=state.blocks.length){ hideProcessing(); }
+  else if (hasKey() && aiProvider()==="gemini"){ processBook(); }
+  else { hideProcessing(); showNeedSetup(); }
+}
+function byIdHas(leaves, id){ for(const l of leaves){ if(l.id===id) return true; } return false; }
+/* Re-lay the book out at the current text size and screen, keeping ink, notes and place. */
+function repaginate(){
+  if (!state.id || !state.text) return;
+  const cur=state.leaves[state.idx];
+  let anchorOff=0, anchorNote=null;
+  if (cur){ if (cur.type==="text") anchorOff=cur.off||0;
+    else { anchorNote=cur.id; for(let i=state.idx;i>=0;i--){ if(state.leaves[i].type==="text"){ anchorOff=state.leaves[i].off||0; break; } } } }
+  /* note pages remember which text offset they follow */
+  const notes=[]; let lastOff=0;
+  for (const l of state.leaves){
+    if (l.type==="text") lastOff=l.off||0;
+    else notes.push({leaf:l, after:(l.afterOff!=null?l.afterOff:lastOff)});
+  }
+  const cum=cumOffsets(state.doc);
+  const pages=paginateFitted(state.doc, state.dict, state.id);
+  const textLeaves=pages.map(items=>{ const off=pageOffset(state.doc, items, cum);
+    return {type:"text", id:"t"+off, off, items}; });
+  /* move ink from each old text page to the new page nearest its offset */
+  const newInk={};
+  for (const lid in state.ink){
+    const strokes=state.ink[lid]; if(!strokes||!strokes.length) continue;
+    if (lid.charAt(0)==="n"){ newInk[lid]=(newInk[lid]||[]).concat(strokes); continue; }
+    const off=parseInt(lid.slice(1),10)||0;
+    const near=nearestLeaf(textLeaves, off);
+    if (near) newInk[near.id]=(newInk[near.id]||[]).concat(strokes);
+  }
+  state.ink=newInk;
+  /* rebuild the order, dropping each note back in after its anchor page */
+  const leaves=[];
+  for (const t of textLeaves){
+    leaves.push(t);
+    for (const n of notes){ if(!n.used && nearestLeaf(textLeaves, n.after)===t){ n.leaf.afterOff=n.after; leaves.push(n.leaf); n.used=true; } }
+  }
+  for (const n of notes){ if(!n.used){ n.leaf.afterOff=n.after; leaves.push(n.leaf); } }
+  state.leaves=leaves;
+  /* restore the reading position */
+  let idx=0;
+  if (anchorNote){ const i=leaves.findIndex(l=>l.id===anchorNote); if(i>-1) idx=i; }
+  if (!anchorNote || idx===0){ const near=nearestLeaf(textLeaves, anchorOff); const i=near?leaves.indexOf(near):0; idx=i>-1?i:0; }
+  state.idx=Math.max(0, Math.min(idx, leaves.length-1));
+  if (state.libEntry) state.libEntry.pages=textLeaves.length;
+  renderLeaf(); scheduleSave();
+}
+/* If the first rendered page still overflows, tighten the limit and lay the book out again. */
+
+/* ===== add a book from a file ===== */
+async function addBookFromFile(file){
+  toast("Opening \u201c"+file.name+"\u201d\u2026");
+  try {
+    const text=cleanText(await readFile(file)); if(!text) throw new Error("No readable text found in that file.");
+    const title=(file.name||"Untitled").replace(/\.[^.]+$/,"");
+    const format=((file.name.match(/\.([^.]+)$/)||[])[1]||"txt").toLowerCase();
+    const id=hashId(file.name+":"+text.length+":"+text.slice(0,256));
+    const lib=loadLib(); let entry=lib.find(b=>b.id===id);
+    if (!entry){
+      if (!(await putText(id, text))){ toastOff(); alert("Could not save this book to device storage. Free up space on the device and try again."); return; }
+      entry={ id, title, format, addedAt:Date.now(), lastOpenedAt:Date.now(), pages:Math.max(1,Math.round(text.length/1400)), pos:0, noteCount:0, processed:false };
+      lib.push(entry); saveLib(lib);
+    }
+    toastOff(); renderShelf(); beginBook(id, entry, text);
+  } catch(e){ toastOff(); alert(e.message||"Could not open that file."); }
+}
+
+/* ===== import a pre-made word pack ===== */
+function importPack(file){
+  const r=new FileReader();
+  r.onload=async()=>{ try {
+    const pack=JSON.parse(r.result);
+    const hasV4 = Array.isArray(pack.blocks) && pack.blocks.length && pack.blocks[0] && pack.blocks[0].h!=null;
+    const hasOld = Array.isArray(pack.blocks) && pack.blocks.length && !hasV4;
+    if (!pack || !Array.isArray(pack.dict) || (!pack.blocks && !pack.text)) { alert("That is not a valid word pack file."); return; }
+    const doc = hasV4 ? pack.blocks
+              : hasOld ? pack.blocks.map(b=>({h:blockToHtml(b), br:b.br}))
+              : cleanText(pack.text).split(/\n{2,}/).map(x=>x.trim()).filter(Boolean).map(x=>({h:"<p>"+escapeHtml(x)+"</p>"}));
+    const stored = docToStored(doc, pack.css||"");
+    const flat = docPlain(doc);
+    const title=(pack.title||"Untitled").toString();
+    const format=(pack.format||"txt").toString().toLowerCase();
+    const id=hashId(title+":"+flat.length+":"+flat.slice(0,256));
+    if (!(await putText(id, stored))){ alert("Could not save this book to device storage. Free up space on the device and try again."); return; }
+    if (pack.images && typeof pack.images==="object" && TEXTDB.ok()){ await TEXTDB.setImgs(id, pack.images); }
+    store.del("lucid:pg:"+id);   /* figures and blocks change page heights, so drop cached pagination */
+    const prev=store.getJSON("lucid:state:"+id, null);
+    store.setJSON("lucid:state:"+id, {
+      pos: prev?(prev.pos||0):0,
+      order: (prev&&Array.isArray(prev.order)&&prev.order.length) ? prev.order : [],
+      offs: (prev&&prev.offs)?prev.offs:{},
+      ink: prev?(prev.ink||{}):{},
+      dict:pack.dict, processed:true, procIndex:9999 });
+    const lib=loadLib(); const existing=lib.findIndex(b=>b.id===id);
+    const prevEntry=existing>-1?lib[existing]:null;
+    const entry={ id, title, format, addedAt:prevEntry?prevEntry.addedAt:Date.now(), lastOpenedAt:Date.now(), pages:Math.max(1,Math.round(flat.length/1400)),
+      pos:prevEntry?(prevEntry.pos||0):0, noteCount:prevEntry?(prevEntry.noteCount||0):0, processed:true };
+    if (existing>-1) lib[existing]=entry; else lib.push(entry);
+    saveLib(lib);
+    closeSheet("settings"); renderShelf();
+    alert('Added "'+title+'" with '+pack.dict.length+' words ready. Open it from your shelf.');
+  } catch(e){ alert("That word pack file could not be read."); } };
+  r.readAsText(file);
+}
+
+/* ===== rendering a leaf ===== */
+let canvas=null, ctx=null, dpr=1;
+function renderLeaf(){
+  const leaf=state.leaves[state.idx], reader=$("reader");
+  let foot="";
+  if (leaf.type==="text"){
+    reader.innerHTML='<div class="page-inner">'+renderItems(state.doc, leaf.items, state.dict, false)+'</div>';
+    foot=footerHtml();
+  } else {
+    reader.innerHTML='<div class="page-inner"><div class="note-sheet"><div class="note-tag">Note page</div><textarea class="note-area" id="note-area" placeholder="Write your notes here. You can also draw on this page with the pencil."></textarea></div></div>';
+    const ta=$("note-area"); ta.value=leaf.text||""; ta.addEventListener("input",()=>{ leaf.text=ta.value; scheduleSave(); });
+  }
+  setFooter(foot);
+  fitPage();
+  mountCanvas(leaf.id); $("pagelbl").textContent=(state.idx+1)+" / "+state.leaves.length; window.scrollTo(0,0); updateSideNav();
+  $("btn-delpage").style.display = (leaf.type==="note") ? "inline-flex" : "none";
+}
+/* Safety net: a few blocks (wide tables, grouped figures) cannot be split across pages.
+   Scale those down so a page never scrolls, whatever the book contains. */
+function fitPage(){
+  const inner=document.querySelector("#reader .page-inner"); if(!inner) return;
+  inner.style.zoom="";
+  /* zoom (unlike transform) shrinks the laid-out height, so the page really stops scrolling */
+  for (let pass=0; pass<4; pass++){
+    const over=document.documentElement.scrollHeight - window.innerHeight;
+    if (over<=2) break;
+    const h=inner.offsetHeight; if (h<=0) break;
+    const cur=parseFloat(inner.style.zoom)||1;
+    const k=Math.max(0.4, cur*Math.max(0.4,(h-over-6)/h));
+    inner.style.zoom=k.toFixed(4);
+  }
+}
+function setFooter(html){
+  let f=$("pagefoot");
+  if (!f){ f=document.createElement("div"); f.id="pagefoot"; $("reader-wrap").appendChild(f); }
+  f.innerHTML=html||"";
+  f.classList.toggle("empty", !html);
+}
+function maybeRefreshPage(){
+  if (state.mode==="draw") return; const leaf=state.leaves[state.idx]; if(!leaf||leaf.type!=="text") return;
+  const sel=window.getSelection(); if (sel&&!sel.isCollapsed) return;
+  $("reader").innerHTML='<div class="page-inner">'+renderItems(state.doc, leaf.items, state.dict, false)+'</div>';
+  setFooter(footerHtml()); mountCanvas(leaf.id);
+}
+
+/* ===== whole-book processing ===== */
+function showProcessing(){
+  $("proc-cover").style.background=coverBg(state.id+state.title);
+  $("proc-cover-title").textContent=state.title;
+  $("proc-title").textContent=state.title;
+  $("proc-msg").textContent="Finding difficult words across the whole book. You can wait here, or start reading and let it finish.";
+  $("proc-acts").innerHTML="";
+  const read=document.createElement("button"); read.className="link"; read.textContent="Start reading now"; read.addEventListener("click", hideProcessing);
+  $("proc-acts").appendChild(read);
+  updateProcessing(state.procIndex, state.blocks.length);
+  $("processing").classList.add("on");
+}
+function updateProcessing(done,total){ $("proc-fill").style.width=(total?Math.round(done/total*100):0)+"%"; $("proc-count").textContent=done+" / "+total+" sections"; }
+function hideProcessing(){ $("processing").classList.remove("on"); }
+function procError(msg, acts){
+  $("proc-msg").textContent=msg; $("proc-acts").innerHTML="";
+  (acts||[]).forEach(a=>{ const b=document.createElement("button"); b.className=a.cls||"ghost"; b.textContent=a.label; b.addEventListener("click",a.fn); $("proc-acts").appendChild(b); });
+  $("processing").classList.add("on");
+}
+function showNeedSetup(){
+  if (state.processed) return;
+  showAIBanner("No word pack loaded for this book. Reading, notes, drawing, and tap-to-Explain all still work. To auto-mark difficult words, add a word pack in Settings, or use a free Gemini key.");
+}
+async function processBook(){
+  if (state.processed){ hideProcessing(); return; }
+  if (!hasKey()){ hideProcessing(); showNeedSetup(); return; }
+  const myJob=state.jobId; showProcessing();
+  const pace = aiProvider()==="gemini" ? 4200 : 900;
+  for (let i=state.procIndex; i<state.blocks.length; i++){
+    if (state.jobId!==myJob) return;
+    try {
+      const raw=await callAI(WORD_SYS, [{role:"user",text:state.blocks[i]}], { json:true, schema:WORD_SCHEMA, maxTokens:2048 });
+      if (state.jobId!==myJob) return;
+      if (addWords(parseWords(raw))) maybeRefreshPage();
+      state.procIndex=i+1; updateProcessing(state.procIndex, state.blocks.length); scheduleSave();
+    } catch(err){
+      const m=String(err.message||"");
+      if (m.indexOf("429")>-1){ await sleep(30000); i--; continue; }
+      procError("Word finding stopped. "+m+"  You can keep reading, fix the provider in Settings, or add a ready word pack instead.",
+        [{label:"Read anyway",cls:"ghost",fn:hideProcessing},{label:"Open Settings",cls:"primary",fn:()=>{ hideProcessing(); openSettings(); }}]); return;
+    }
+    await sleep(pace);
+  }
+  if (state.jobId===myJob){ state.processed=true; scheduleSave(); maybeRefreshPage(); hideProcessing(); }
+}
+function sleep(ms){ return new Promise(r=>setTimeout(r,ms)); }
+
+/* ===== AI banner ===== */
+function showAIBanner(msg){ $("ai-banner-text").textContent=msg; $("ai-banner").style.display="block"; }
+function hideAIBanner(){ $("ai-banner").style.display="none"; }
+
+/* ===== canvas drawing (pointer-capture + coalesced + smoothing) ===== */
+let drawing=false, curStroke=null, curLeafId=null, penActive=false, fingerDraw=false;
+let fingerPid=null, fingerDownTime=0, fingerDownPos=null, fingerMoved=false, lastTapTime=0, lastTapPos=null, lastWasTap=false, lastPenTool="pen";
+let scrollId=null, scrollStartY=0, scrollStartTop=0, rafPending=false, lastPenTs=0;
+function mountCanvas(leafId){ const reader=$("reader"); canvas=document.createElement("canvas"); canvas.id="ink"; reader.appendChild(canvas); sizeCanvas(); attachDraw(leafId); drawAll(leafId); }
+function sizeCanvas(){ if(!canvas) return; const reader=$("reader"); const w=reader.clientWidth, h=reader.scrollHeight; dpr=window.devicePixelRatio||1;
+  canvas.style.width=w+"px"; canvas.style.height=h+"px"; canvas.width=Math.floor(w*dpr); canvas.height=Math.floor(h*dpr);
+  ctx=canvas.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0); ctx.lineCap="round"; ctx.lineJoin="round"; }
+function styleFor(s){ ctx.lineCap="round"; ctx.lineJoin="round"; if(s.tool==="hi"){ ctx.globalCompositeOperation="multiply"; ctx.globalAlpha=.4; ctx.strokeStyle=s.color; } else { ctx.globalCompositeOperation="source-over"; ctx.globalAlpha=1; ctx.strokeStyle=s.color; } }
+function drawAll(leafId){ if(!ctx) return; ctx.clearRect(0,0,canvas.width,canvas.height); (state.ink[leafId]||[]).forEach(drawStroke); }
+function drawStroke(s){ const pts=s.pts; if(!pts.length) return; styleFor(s);
+  if (pts.length===1){ ctx.beginPath(); ctx.arc(pts[0].x,pts[0].y,(s.tool==="hi"?s.size:s.size*(0.45+(pts[0].p||.5)*1.1))/2,0,6.29); ctx.fillStyle=ctx.strokeStyle; ctx.fill(); return; }
+  for (let i=1;i<pts.length;i++){ const p0=pts[i-1], p1=pts[i];
+    const a = i>1 ? {x:(pts[i-2].x+p0.x)/2, y:(pts[i-2].y+p0.y)/2} : p0;
+    const b = {x:(p0.x+p1.x)/2, y:(p0.y+p1.y)/2};
+    ctx.beginPath(); ctx.lineWidth = s.tool==="hi" ? s.size : s.size*(0.45+(p1.p||.5)*1.1);
+    ctx.moveTo(a.x,a.y); ctx.quadraticCurveTo(p0.x,p0.y,b.x,b.y); ctx.stroke(); } }
+function renderCurrent(){ if(rafPending) return; rafPending=true; requestAnimationFrame(()=>{ rafPending=false; drawAll(curLeafId); }); }
+function attachDraw(leafId){ curLeafId=leafId;
+  canvas.addEventListener("pointerdown",onDown);
+  canvas.addEventListener("pointermove",onMove,{passive:false});
+  canvas.addEventListener("pointerup",onUp);
+  canvas.addEventListener("pointercancel",onUp);
+  // stop iOS from starting text selection, the callout menu, or Scribble on the drawing surface
+  canvas.addEventListener("touchstart",e=>{ if(state.mode==="draw") e.preventDefault(); },{passive:false});
+  canvas.addEventListener("touchmove",e=>{ if(state.mode==="draw") e.preventDefault(); },{passive:false});
+  canvas.addEventListener("contextmenu",e=>e.preventDefault()); }
+function ptFrom(e){ const r=canvas.getBoundingClientRect(); let p=(e.pressure&&e.pressure>0)?e.pressure:.5; if(e.pointerType!=="pen") p=.5; return { x:e.clientX-r.left, y:e.clientY-r.top, p }; }
+function isDrawInput(e){ return e.pointerType==="pen" || e.pointerType==="mouse" || (fingerDraw && e.pointerType==="touch"); }
+function coalesced(e){ if (e.getCoalescedEvents){ const c=e.getCoalescedEvents(); if (c && c.length) return c; } return [e]; }
+function onDown(e){ if(state.mode!=="draw") return;
+  if (e.pointerType==="pen") lastPenTs=Date.now();
+  if (isDrawInput(e)){ e.preventDefault(); scrollId=null; lastWasTap=false;
+    try{ canvas.setPointerCapture(e.pointerId); }catch(_){}
+    drawing=true; penActive=(e.pointerType==="pen"); const pt=ptFrom(e);
+    if (state.tool==="erase"){ curStroke=null; eraseAt(pt); return; }
+    const base=state.tool==="hi"?18:3.4; curStroke={tool:state.tool,color:state.color,size:base,pts:[pt]};
+    (state.ink[curLeafId]=state.ink[curLeafId]||[]).push(curStroke); renderCurrent(); return; }
+  if (e.pointerType==="touch" && !fingerDraw){
+    if (drawing && penActive) return;                   /* palm during an active pen stroke: ignore */
+    const pt=ptFrom(e);
+    fingerPid=e.pointerId; fingerDownTime=performance.now(); fingerDownPos=pt; fingerMoved=false;   /* always track the finger for double-tap */
+    if (Date.now()-lastPenTs >= 400){                   /* not palm-settling: allow finger scroll */
+      try{ canvas.setPointerCapture(e.pointerId); }catch(_){}
+      scrollId=e.pointerId; scrollStartY=e.clientY; scrollStartTop=window.scrollY||window.pageYOffset||0; } } }
+function onMove(e){ if(state.mode!=="draw") return;
+  if (drawing && isDrawInput(e)){ e.preventDefault(); if (e.pointerType==="pen") lastPenTs=Date.now();
+    const evs=coalesced(e);
+    if (state.tool==="erase"){ for(const ev of evs) eraseAt(ptFrom(ev)); return; }
+    if (!curStroke) return; for(const ev of evs) curStroke.pts.push(ptFrom(ev)); renderCurrent(); return; }
+  if (e.pointerId===fingerPid && fingerDownPos){ const cp=ptFrom(e); if(Math.hypot(cp.x-fingerDownPos.x,cp.y-fingerDownPos.y)>16) fingerMoved=true; }
+  if (!drawing && scrollId!==null && e.pointerId===scrollId){ window.scrollTo(0, scrollStartTop-(e.clientY-scrollStartY)); } }
+function onUp(e){ if (e){ try{ canvas.releasePointerCapture(e.pointerId); }catch(_){}}
+  if (e && e.pointerId===fingerPid){
+    const wasTap = !fingerMoved && (performance.now()-fingerDownTime<400);   /* a quick, still finger tap */
+    if (wasTap && fingerDownPos){
+      if (lastWasTap && (performance.now()-lastTapTime)<450 && lastTapPos && Math.hypot(fingerDownPos.x-lastTapPos.x,fingerDownPos.y-lastTapPos.y)<64){
+        lastWasTap=false; toggleEraser();                 /* second tap of a double-tap: switch eraser */
+      } else { lastWasTap=true; lastTapTime=performance.now(); lastTapPos={x:fingerDownPos.x,y:fingerDownPos.y}; }
+    } else { lastWasTap=false; }
+    fingerPid=null;
+  }
+  if (scrollId!==null && (!e || e.pointerId===scrollId)){ scrollId=null; }
+  if (!drawing) return;
+  drawing=false; penActive=false; curStroke=null; drawAll(curLeafId); scheduleSave(); }
+function eraseAt(pt){ const strokes=state.ink[curLeafId]||[]; const R=15; let rm=false; for(let i=strokes.length-1;i>=0;i--){ if(strokes[i].pts.some(q=>Math.hypot(q.x-pt.x,q.y-pt.y)<R)){ strokes.splice(i,1); rm=true; } } if(rm) drawAll(curLeafId); }
+
+/* ===== draw mode + tools ===== */
+function setMode(m){ state.mode=m; { const f=$("pagefoot"); if(f) f.style.visibility=(m==="draw")?"hidden":"visible"; } document.body.classList.toggle("drawing",m==="draw"); $("drawbar").classList.toggle("show",m==="draw");
+  $("readbar").style.display=(currentView==="reader"&&m!=="draw")?"flex":"none"; $("btn-draw").classList.toggle("active",m==="draw");
+  if (m==="draw"){ const s=window.getSelection(); if(s) s.removeAllRanges(); hideExplain(); }
+  updateSideNav(); updateExplainCorner(); }
+function setTool(t){ state.tool=t; if(t!=="erase") lastPenTool=t; $("tool-pen").classList.toggle("active",t==="pen"); $("tool-hi").classList.toggle("active",t==="hi"); $("tool-erase").classList.toggle("active",t==="erase"); }
+function toggleEraser(){ if(state.tool==="erase"){ setTool(lastPenTool||"pen"); } else { lastPenTool=state.tool; setTool("erase"); } toast(state.tool==="erase"?"Eraser":"Pen"); setTimeout(toastOff,900); }
+function buildSwatches(){ const w=$("swatches"); state.COLORS.forEach((c,i)=>{ const b=document.createElement("button"); b.className="swatch"+(i===1?" sel":""); b.style.background=c;
+  b.addEventListener("click",()=>{ state.color=c; [...w.children].forEach(x=>x.classList.remove("sel")); b.classList.add("sel"); if(state.tool==="erase") setTool("pen"); }); w.appendChild(b); }); }
+
+/* ===== navigation ===== */
+function goTo(i){ state.idx=Math.max(0,Math.min(state.leaves.length-1,i)); hidePanel(); hideExplain(); renderLeaf(); scheduleSave(); }
+function openJump(){ if(currentView!=="reader"||state.mode==="draw") return;
+  const inp=$("jump-input"); inp.value=""; inp.max=state.leaves.length; inp.placeholder=(state.idx+1)+" of "+state.leaves.length;
+  $("jump-back").classList.add("show"); $("jumpbox").classList.add("show"); setTimeout(()=>inp.focus(),60); }
+function closeJump(){ $("jumpbox").classList.remove("show"); $("jump-back").classList.remove("show"); }
+function doJump(){ const inp=$("jump-input"); const n=parseInt(inp.value,10);
+  if(!isNaN(n) && n>=1 && n<=state.leaves.length){ closeJump(); goTo(n-1); }
+  else { inp.value=""; inp.placeholder="1 to "+state.leaves.length; inp.focus(); } }
+function addNotePage(){ const id="n"+(++state.noteSeq);
+  let after=0; for(let i=state.idx;i>=0;i--){ if(state.leaves[i].type==="text"){ after=state.leaves[i].off||0; break; } }
+  state.leaves.splice(state.idx+1,0,{type:"note",id,text:"",afterOff:after}); scheduleSave(); goTo(state.idx+1); }
+function deleteLeafById(id){ const idx=state.leaves.findIndex(l=>l.id===id); if(idx<0) return false;
+  delete state.ink[id]; state.leaves.splice(idx,1);
+  if (state.idx>idx) state.idx--; else if (state.idx>=state.leaves.length) state.idx=state.leaves.length-1;
+  if (state.idx<0) state.idx=0; scheduleSave(); return true; }
+function deleteCurrentNotePage(){ const leaf=state.leaves[state.idx]; if(!leaf||leaf.type!=="note") return;
+  if(!confirm("Delete this note page? Anything written or drawn on it will be removed.")) return;
+  deleteLeafById(leaf.id); renderLeaf(); }
+
+/* ===== notes ===== */
+function openNotes(){
+  const body=$("notes-body"); body.innerHTML=""; const items=[];
+  state.leaves.forEach((l,i)=>{ const hasInk=state.ink[l.id]&&state.ink[l.id].length;
+    if (l.type==="note") items.push({ i, id:l.id, kind:"note", ico:"&#9998;", title:"Note page"+(hasInk?" + drawing":""), prev:(l.text||"").trim()||"Empty note page" });
+    else if (hasInk) items.push({ i, id:l.id, kind:"ink", ico:"&#10000;", title:"Drawing", prev:"Pencil marks on this page" }); });
+  if (!items.length) body.innerHTML='<div class="notes-empty">No notes yet.<br>Add a blank note page with + Page, or draw on any page with the pencil. Everything shows up here.</div>';
+  else items.forEach(it=>{ const el=document.createElement("div"); el.className="noteitem";
+    el.innerHTML='<div class="ni-ico">'+it.ico+'</div><div class="ni-body"><div class="ni-title">'+it.title+'</div><div class="ni-prev">'+escapeHtml(it.prev)+'</div></div><div class="ni-pg">p '+(it.i+1)+'</div>';
+    if (it.kind==="note"){ const del=document.createElement("button"); del.className="ni-del"; del.innerHTML="&#128465;"; del.title="Delete page";
+      del.addEventListener("click",ev=>{ ev.stopPropagation(); if(confirm("Delete this note page? Anything written or drawn on it will be removed.")){ deleteLeafById(it.id); renderLeaf(); openNotes(); } });
+      el.appendChild(del); }
+    el.addEventListener("click",()=>{ closeSheet("notes"); goTo(it.i); }); body.appendChild(el); });
+  const add=document.createElement("button"); add.className="notes-add"; add.textContent="+ Add a note page here"; add.addEventListener("click",()=>{ closeSheet("notes"); addNotePage(); }); body.appendChild(add);
+  openSheet("notes");
+}
+
+/* ===== selection -> corner Explain button ===== */
+let selDebounce=null, lastSelText="", lastSelContext="";
+function onSelectionChange(){ clearTimeout(selDebounce); selDebounce=setTimeout(captureSelection,80); }
+function captureSelection(){
+  if (currentView!=="reader"||state.mode==="draw") return;
+  const sel=window.getSelection(); const t=sel?sel.toString().trim():"";
+  const node=sel&&sel.anchorNode, reader=$("reader");
+  const inReader = node && reader.contains(node.nodeType===3?node.parentNode:node);
+  const btn=$("explain-corner");
+  if (t && inReader){ lastSelText=t; const leaf=state.leaves[state.idx]; lastSelContext=leafText(leaf); if(btn) btn.classList.add("ready"); }
+  else if (btn){ btn.classList.remove("ready"); }
+}
+function hideExplain(){ const btn=$("explain-corner"); if(btn) btn.classList.remove("ready"); }
+function updateExplainCorner(){ const btn=$("explain-corner"); if(!btn) return; const show=(currentView==="reader"&&state.mode!=="draw"); btn.classList.toggle("show",show); if(!show) btn.classList.remove("ready"); }
+function updateSideNav(){ const p=$("nav-prev"), n=$("nav-next"); if(!p||!n) return; const show=(currentView==="reader");
+  p.classList.toggle("show",show); n.classList.toggle("show",show); p.disabled=state.idx<=0; n.disabled=state.idx>=state.leaves.length-1; }
+function buildAskPrompt(selText){
+  const bt = state.title || "a difficult book";
+  const leaf = state.leaves[state.idx]; const context = leafText(leaf).slice(0,900);
+  return 'I am reading "'+bt+'" and want this passage explained plainly:\n\n"'+selText+'"\n\nNearby text for context:\n"'+context+'"\n\nPlease explain the passage in a few clear sentences, unpacking any hard words, references, or tangled syntax.';
+}
+function legacyCopy(t){ try { const ta=document.createElement("textarea"); ta.value=t; ta.style.cssText="position:fixed;opacity:0;"; document.body.appendChild(ta); ta.select(); const ok=document.execCommand("copy"); ta.remove(); return ok; } catch(e){ return false; } }
+function copyText(t){
+  const done=()=>{ toast("Copied. Paste it to Claude for a full chat."); setTimeout(toastOff, 2400); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done).catch(()=>{ if (legacyCopy(t)) done(); });
+  else if (legacyCopy(t)) done();
+}
+function panelActs(btns){ const w=$("panel-acts"); w.innerHTML=""; (btns||[]).forEach(b=>{ const x=document.createElement("button"); x.className="pill "+(b.cls||"ghost"); x.textContent=b.label; x.addEventListener("click",b.fn); w.appendChild(x); }); }
+function explainSelection(){
+  const sel=window.getSelection(); let text=sel?sel.toString().trim():""; if(!text) text=lastSelText;
+  if(!text){ toast("Select some text first, then tap Explain."); setTimeout(toastOff,1900); return; }
+  hideExplain(); openPanel(text);
+  const ask=buildAskPrompt(text);
+  const askBtns=[{label:"Copy question for Claude", cls:"solid", fn:()=>copyText(ask)}];
+  if (navigator.share) askBtns.push({label:"Share\u2026", cls:"ghost", fn:()=>{ try { navigator.share({ text: ask }).catch(()=>{}); } catch(e){} }});
+  if (!hasKey()){
+    setAnswer("Live Explain needs an AI provider. Open Settings to add a free Gemini key, or a paid provider. No-setup option: copy this question and paste it to Claude.", true);
+    panelActs(askBtns); return;
+  }
+  const context=(lastSelContext||"").slice(0,1600);
+  const prompt="Surrounding text for context:\n\"\"\"\n"+context+"\n\"\"\"\n\nThe reader selected this part:\n\""+text+"\"\n\nExplain the selected part plainly.";
+  callAI(EXPLAIN_SYS, [{role:"user",text:prompt}], {maxTokens:1024})
+    .then(t=>{ setAnswer(t); panelActs([]);
+      chatHist=[{role:"user",text:prompt},{role:"assistant",text:t}];
+      $("panel-follow").style.display="flex"; })
+    .catch(err=>{ setAnswer("Explain could not run.\n\n"+(err.message||err)+"\n\nCopy the question below and paste it to Claude instead.", true); panelActs(askBtns); });
+}
+let chatHist=[], followBusy=false;
+function askFollowUp(){
+  if (followBusy) return;
+  const q=$("follow-input").value.trim(); if(!q) return;
+  $("follow-input").value=""; followBusy=true;
+  const a=$("panel-answer");
+  a.innerHTML += '<div class="fu-q">'+escapeHtml(q)+'</div><div class="fu-wait"><span class="spin"></span></div>';
+  const body=document.querySelector("#panel .sheet-body"); if (body) body.scrollTop=body.scrollHeight;
+  chatHist.push({role:"user",text:q});
+  callAI(EXPLAIN_SYS, chatHist, {maxTokens:1024})
+    .then(t=>{ chatHist.push({role:"assistant",text:t});
+      const w=a.querySelector(".fu-wait"); if(w) w.outerHTML='<div class="fu-a">'+escapeHtml(t).replace(/\n/g,"<br>")+'</div>';
+      if (body) body.scrollTop=body.scrollHeight; followBusy=false; })
+    .catch(err=>{ chatHist.pop();
+      const w=a.querySelector(".fu-wait"); if(w) w.outerHTML='<div class="fu-a" style="color:var(--soft)">'+escapeHtml(String(err.message||err))+'</div>';
+      followBusy=false; });
+}
+
+/* ===== sheets ===== */
+function openSheet(id){ $(id).classList.add("open"); $("scrim").style.display="block"; }
+function closeSheet(id){ $(id).classList.remove("open"); if(!anySheetOpen()) $("scrim").style.display="none"; }
+function anySheetOpen(){ return ["panel","notes","appearance","settings"].some(s=>$(s).classList.contains("open")); }
+function openPanel(quote){ $("panel-quote").textContent="\u201c"+quote+"\u201d"; const a=$("panel-answer"); a.className="answer loading"; a.innerHTML='<span class="spin"></span>Reading the lines\u2026'; $("panel-acts").innerHTML=""; chatHist=[]; followBusy=false; $("panel-follow").style.display="none"; $("follow-input").value=""; openSheet("panel"); }
+function setAnswer(t,isErr){ const a=$("panel-answer"); a.className="answer"; a.innerHTML=escapeHtml(t).replace(/\n/g,"<br>"); a.style.color=isErr?"var(--soft)":"var(--ink)"; }
+function hidePanel(){ closeSheet("panel"); }
+function provHintHtml(p){
+  const map={
+    gemini:["https://aistudio.google.com/apikey","Free tier. Create a key","If Explain fails with 404, the model name changed: try <b>gemini-2.5-flash</b> or <b>gemini-flash-latest</b> in the model box. A 403 usually means the Generative Language API is not enabled or the key has restrictions."],
+    openai:["https://platform.openai.com/api-keys","Paid. Create a key","Default <b>gpt-4o-mini</b> is inexpensive. You can set <b>gpt-4o</b> or another model id."],
+    anthropic:["https://console.anthropic.com/settings/keys","Paid. Create a key","Default <b>claude-sonnet-5</b> (best quality, still fast). For quicker, cheaper replies use <b>claude-haiku-4-5-20251001</b>. If a model errors, paste the exact id from your Anthropic console."],
+    openrouter:["https://openrouter.ai/keys","Paid, one key for many models. Create a key","Default <b>openai/gpt-4o-mini</b>. Set any model id OpenRouter lists."]
+  };
+  const m=map[p]||map.gemini;
+  return m[1]+' at <a href="'+m[0]+'" target="_blank" rel="noopener">'+m[0].replace(/^https:\/\//,"")+"</a>. "+m[2]+" Your key stays on this device and is kept out of backups.";
+}
+function syncProvFields(){ const p=$("prov-select").value; $("key-input").value=aiKey(p); $("model-input").value=aiModel(p);
+  $("prov-hint").innerHTML=provHintHtml(p); const tr=$("test-result"); tr.className="testresult"; tr.textContent=""; }
+function openSettings(){ $("prov-select").value=aiProvider(); syncProvFields(); openSheet("settings"); }
+function saveProvFields(){ const p=$("prov-select").value; const cfg=aiCfg(); cfg.provider=p; cfg.keys=cfg.keys||{}; cfg.models=cfg.models||{};
+  const k=$("key-input").value.trim(); const m=$("model-input").value.trim();
+  if (k) cfg.keys[p]=k; else delete cfg.keys[p];
+  if (m) cfg.models[p]=m; else delete cfg.models[p]; saveAiCfg(cfg); }
+async function testConnection(){ const tr=$("test-result"); tr.className="testresult ok"; tr.textContent="Testing\u2026";
+  saveProvFields();
+  if (!hasKey()){ tr.className="testresult err"; tr.textContent="Add a key first, then test."; return; }
+  try { const out=await callAI("You are a connection test. Reply with exactly: ok", [{role:"user",text:"Reply with exactly: ok"}], {maxTokens:64});
+    tr.className="testresult ok"; tr.textContent="Working. The provider replied: "+((out||"").slice(0,60)||"(no text, but the request succeeded)"); }
+  catch(err){ tr.className="testresult err"; tr.textContent=String(err.message||err); }
+}
+
+/* ===== backup ===== */
+async function exportBackup(){ const data={}; store.keys().forEach(k=>{ if(k.indexOf("lucid:")===0&&k!==KEY_API&&k!==KEY_AI) data[k]=store.get(k); });
+  const texts={}, images={};
+  if (TEXTDB.ok()){
+    for (const id of await TEXTDB.keys()){ const v=await TEXTDB.get(id); if(v!=null) texts[id]=v; }
+    for (const id of await TEXTDB.imgKeys()){ const v=await TEXTDB.getImgs(id); if(v) images[id]=v; }
+  }
+  const json=JSON.stringify({app:"lucid-reader",v:6,data,texts,images});
+  const d=new Date(), pad=n=>String(n).padStart(2,"0");
+  const fname="lucid-reader-backup-"+d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+".json";
+  const blob=new Blob([json],{type:"application/json"});
+  const file=new File([blob],fname,{type:"application/json"});
+  /* iOS and Safari: hand the file to the share sheet so it can be saved to Files or iCloud Drive */
+  if (navigator.canShare && navigator.canShare({files:[file]})){
+    try { await navigator.share({files:[file], title:"Lucid Reader backup"}); return; }
+    catch(err){ if(err && err.name==="AbortError") return; }
+  }
+  /* desktop fallback: direct download */
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a"); a.href=url; a.download=fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),2000); }
+function importBackup(file){ const r=new FileReader(); r.onload=async()=>{ try { const obj=JSON.parse(r.result); const data=obj.data||obj; let n=0;
+  for (const k in data){ if(k.indexOf("lucid:")===0&&k!==KEY_API&&k!==KEY_AI){
+    if (k.indexOf(TPFX)===0){ await putText(k.slice(TPFX.length), data[k]); n++; }   /* older backups keep texts here */
+    else { store.set(k,data[k]); n++; } } }
+  const texts=obj.texts||{};
+  for (const id in texts){ await putText(id, texts[id]); n++; }
+  const images=obj.images||{};
+  if (TEXTDB.ok()){ for (const id in images){ await TEXTDB.setImgs(id, images[id]); n++; } }
+  renderShelf(); alert("Restored "+n+" item"+(n===1?"":"s")+"."); }
+  catch(e){ alert("That backup file could not be read."); } }; r.readAsText(file); }
+
+/* ===== toast ===== */
+function toast(msg){ let t=$("toast"); if(!t){ t=document.createElement("div"); t.id="toast"; t.style.cssText="position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:95;background:var(--ink);color:var(--bg);font-family:var(--sans);font-size:13.5px;font-weight:600;padding:11px 18px;border-radius:13px;box-shadow:var(--shadow);"; document.body.appendChild(t); } t.textContent=msg; t.style.display="block"; }
+function toastOff(){ const t=$("toast"); if(t) t.style.display="none"; }
+
+/* ===== views ===== */
+let currentView="library";
+function showView(v){ currentView=v;
+  $("library").style.display=v==="library"?"block":"none"; $("reader-wrap").style.display=v==="reader"?"block":"none";
+  $("readbar").style.display=(v==="reader"&&state.mode!=="draw")?"flex":"none";
+  $("back").style.display=v==="reader"?"inline-flex":"none"; $("btn-appearance").style.display=v==="reader"?"inline-flex":"none"; $("btn-settings").style.display=v==="library"?"inline-flex":"none";
+  if (v==="library"){ $("title").textContent="Lucid Reader"; hideProcessing(); hideAIBanner(); renderShelf(); }
+  updateSideNav(); updateExplainCorner();
+}
+
+/* ===== AI banner element (created once) ===== */
+(function(){ const d=document.createElement("div"); d.id="ai-banner";
+  d.style.cssText="position:fixed;left:50%;transform:translateX(-50%);top:calc(60px + env(safe-area-inset-top));z-index:47;width:min(620px,94vw);display:none;background:var(--paper);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:14px;box-shadow:var(--shadow);padding:13px 15px;font-family:var(--sans);";
+  d.innerHTML='<p id="ai-banner-text" style="margin:0 0 9px;font-size:13px;line-height:1.5;color:var(--ink);"></p><div style="display:flex;gap:8px;"><button id="ai-settings" style="font-size:12.5px;font-weight:600;padding:6px 12px;border-radius:9px;background:var(--accent);color:#fff;">Settings</button><button id="ai-dismiss" style="font-size:12.5px;font-weight:600;padding:6px 12px;border-radius:9px;background:var(--mark);color:var(--ink);">Dismiss</button></div>';
+  document.body.appendChild(d);
+  $("ai-dismiss").addEventListener("click",hideAIBanner); $("ai-settings").addEventListener("click",openSettings);
+})();
+
+/* ===== wiring ===== */
+$("add-top").addEventListener("click",()=>$("file").click());
+$("add-empty").addEventListener("click",()=>$("file").click());
+$("file").addEventListener("change",e=>{ if(e.target.files[0]) addBookFromFile(e.target.files[0]); e.target.value=""; });
+$("back").addEventListener("click",()=>{ setMode("read"); state.jobId++; hideProcessing(); hideAIBanner(); showView("library"); });
+$("btn-notes").addEventListener("click",openNotes);
+$("btn-draw").addEventListener("click",()=>setMode(state.mode==="draw"?"read":"draw"));
+$("btn-addnote").addEventListener("click",addNotePage);
+$("btn-delpage").addEventListener("click",deleteCurrentNotePage);
+$("nav-prev").addEventListener("click",()=>{ if(state.mode==="draw") setMode("read"); goTo(state.idx-1); });
+$("nav-next").addEventListener("click",()=>{ if(state.mode==="draw") setMode("read"); goTo(state.idx+1); });
+/* tapping with the Apple Pencil in the reader activates draw mode and starts the stroke right away */
+$("reader-wrap").addEventListener("pointerdown",e=>{
+  if (currentView==="reader" && state.mode!=="draw" && e.pointerType==="pen"){
+    e.preventDefault(); setMode("draw"); if (canvas) onDown(e);
+  }
+},true);
+$("pagelbl").addEventListener("click",openJump);
+$("jump-go").addEventListener("click",doJump);
+$("jump-back").addEventListener("click",closeJump);
+$("jump-input").addEventListener("keydown",e=>{ if(e.key==="Enter") doJump(); else if(e.key==="Escape") closeJump(); });
+$("tool-pen").addEventListener("click",()=>setTool("pen"));
+$("tool-hi").addEventListener("click",()=>setTool("hi"));
+$("tool-erase").addEventListener("click",()=>setTool("erase"));
+$("undo").addEventListener("click",()=>{ const id=state.leaves[state.idx].id; if(state.ink[id]&&state.ink[id].length){ state.ink[id].pop(); drawAll(id); scheduleSave(); } });
+$("clearpage").addEventListener("click",()=>{ const id=state.leaves[state.idx].id; if(state.ink[id]&&state.ink[id].length&&confirm("Clear all pencil marks on this page?")){ state.ink[id]=[]; drawAll(id); scheduleSave(); } });
+$("draw-done").addEventListener("click",()=>setMode("read"));
+$("explain-corner").addEventListener("click",explainSelection);
+$("explain-corner").addEventListener("mousedown",e=>e.preventDefault());
+$("tool-finger").addEventListener("click",()=>{ fingerDraw=!fingerDraw; $("tool-finger").classList.toggle("active",fingerDraw); toast(fingerDraw?"Finger drawing on":"Finger draws off. Pencil draws, finger scrolls."); setTimeout(toastOff,1600); });
+$("drawbar").addEventListener("pointerdown",e=>{ if(e.pointerType==="touch" && !fingerDraw && (drawing || Date.now()-lastPenTs<900)){ e.preventDefault(); e.stopPropagation(); } }, true);
+$("panel-close").addEventListener("click",hidePanel);
+$("notes-close").addEventListener("click",()=>closeSheet("notes"));
+$("appear-close").addEventListener("click",()=>closeSheet("appearance"));
+$("set-close").addEventListener("click",()=>closeSheet("settings"));
+$("scrim").addEventListener("click",()=>{ ["panel","notes","appearance","settings"].forEach(s=>$(s).classList.remove("open")); $("scrim").style.display="none"; });
+$("btn-appearance").addEventListener("click",()=>{ syncThemeChips(); openSheet("appearance"); });
+$("btn-settings").addEventListener("click",openSettings);
+
+function refreshReadingLayout(){ if(currentView==="reader"&&canvas){ requestAnimationFrame(()=>{ sizeCanvas(); drawAll(state.leaves[state.idx].id); }); } }
+/* text size, line spacing and rotation change how much fits, so lay the pages out again */
+let relayTimer=null;
+function relayoutPages(){
+  if (currentView!=="reader" || !state.text){ refreshReadingLayout(); return; }
+  clearTimeout(relayTimer);
+  relayTimer=setTimeout(()=>{ if(state.id) store.del("lucid:pg:"+state.id); repaginate(); }, 120);
+}
+$("fs-up").addEventListener("click",()=>{ prefs.fs=Math.min(28,prefs.fs+1); applyPrefs(); savePrefs(); relayoutPages(); });
+$("fs-down").addEventListener("click",()=>{ prefs.fs=Math.max(15,prefs.fs-1); applyPrefs(); savePrefs(); relayoutPages(); });
+$("ls-up").addEventListener("click",()=>{ prefs.ls=Math.min(2.2,+(prefs.ls+0.1).toFixed(2)); applyPrefs(); savePrefs(); relayoutPages(); });
+$("ls-down").addEventListener("click",()=>{ prefs.ls=Math.max(1.2,+(prefs.ls-0.1).toFixed(2)); applyPrefs(); savePrefs(); relayoutPages(); });
+function syncThemeChips(){ document.querySelectorAll("#theme-chips .chip").forEach(c=>c.classList.toggle("sel",c.dataset.t===prefs.theme)); }
+document.querySelectorAll("#theme-chips .chip").forEach(c=>c.addEventListener("click",()=>{ prefs.theme=c.dataset.t; applyPrefs(); savePrefs(); syncThemeChips(); refreshReadingLayout(); }));
+
+$("pack-import").addEventListener("click",()=>$("pack-file").click());
+$("pack-file").addEventListener("change",e=>{ if(e.target.files[0]) importPack(e.target.files[0]); e.target.value=""; });
+
+$("prov-select").addEventListener("change",()=>{ const cfg=aiCfg(); cfg.provider=$("prov-select").value; saveAiCfg(cfg); syncProvFields(); });
+$("key-test").addEventListener("click",testConnection);
+$("key-save").addEventListener("click",()=>{ saveProvFields(); const hadKey=hasKey(); closeSheet("settings");
+  if (hadKey && state.id && !state.processed && aiProvider()==="gemini"){ hideAIBanner(); processBook(); } });
+$("key-clear").addEventListener("click",()=>{ const p=$("prov-select").value; const cfg=aiCfg(); if(cfg.keys) delete cfg.keys[p]; saveAiCfg(cfg); $("key-input").value=""; const tr=$("test-result"); tr.className="testresult"; tr.textContent=""; });
+$("export-btn").addEventListener("click",exportBackup);
+$("import-btn").addEventListener("click",()=>$("import-file").click());
+$("import-file").addEventListener("change",e=>{ if(e.target.files[0]) importBackup(e.target.files[0]); e.target.value=""; });
+
+document.addEventListener("selectionchange",onSelectionChange);
+window.addEventListener("scroll",()=>{},true);
+window.addEventListener("resize",()=>{ hideExplain(); relayoutPages(); });
+document.addEventListener("keydown",e=>{ const tg=e.target&&e.target.tagName; if(tg==="INPUT"||tg==="TEXTAREA") return; if(currentView!=="reader"||state.mode==="draw") return; if(e.key==="ArrowRight") goTo(state.idx+1); if(e.key==="ArrowLeft") goTo(state.idx-1); });
+$("follow-send").addEventListener("click",askFollowUp);
+$("follow-input").addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); askFollowUp(); } });
+["dragenter","dragover"].forEach(ev=>document.addEventListener(ev,e=>{ e.preventDefault(); document.body.classList.add("dragging"); }));
+["dragleave","drop"].forEach(ev=>document.addEventListener(ev,e=>{ e.preventDefault(); if(ev==="dragleave"&&e.relatedTarget) return; document.body.classList.remove("dragging"); }));
+document.addEventListener("drop",e=>{ if(e.dataTransfer&&e.dataTransfer.files[0]) addBookFromFile(e.dataTransfer.files[0]); });
+
+buildSwatches(); setTool("pen"); showView("library");
+/* move any books still held in localStorage into IndexedDB, freeing that space */
+migrateTexts().then(n=>{ if(n) renderShelf(); }).catch(()=>{});
+</script>
+</body>
+</html>
